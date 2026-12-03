@@ -122,63 +122,63 @@ class RuleBasedIntentProvider:
         return parameters
 
     
-def _parse_payment(
-    self,
-    prompt: str,
-) -> IntentParseResponse:
+    def _parse_payment(
+        self,
+        prompt: str,
+    ) -> IntentParseResponse:
 
-    parameters = self._extract_date_parameters(prompt)
+        parameters = self._extract_date_parameters(prompt)
 
-    payment_status = None
+        payment_status = None
 
-    if "failed" in prompt:
-        payment_status = "failed"
+        if "failed" in prompt:
+            payment_status = "failed"
 
-    elif "successful" in prompt or "completed" in prompt:
-        payment_status = "successful"
+        elif "successful" in prompt or "completed" in prompt:
+            payment_status = "successful"
 
-    elif "pending" in prompt:
-        payment_status = "pending"
+        elif "pending" in prompt:
+            payment_status = "pending"
 
-    if payment_status:
-        parameters["status"] = payment_status
+        if payment_status:
+            parameters["status"] = payment_status
 
-    steps = [
-        WorkflowStep(
-            action="filter_transactions",
-            description="Retrieve matching payment transactions.",
-        ),
-    ]
-
-    if payment_status == "failed":
-        steps.append(
+        steps = [
             WorkflowStep(
-                action="retrieve_failure_reasons",
-                description="Retrieve transaction failure details.",
-            )
-        )
-    else:
-        steps.append(
-            WorkflowStep(
-                action="retrieve_transaction_details",
-                description="Retrieve transaction details.",
-            )
-        )
+                action="filter_transactions",
+                description="Retrieve matching payment transactions.",
+            ),
+        ]
 
-    if self._contains_keyword(prompt, self.REPORT_KEYWORDS):
-        steps.append(
-            WorkflowStep(
-                action="generate_payment_report",
-                description="Generate a payment summary report.",
+        if payment_status == "failed":
+            steps.append(
+                WorkflowStep(
+                    action="retrieve_failure_reasons",
+                    description="Retrieve transaction failure details.",
+                )
             )
-        )
+        else:
+            steps.append(
+                WorkflowStep(
+                    action="retrieve_transaction_details",
+                    description="Retrieve transaction details.",
+                )
+            )
 
-    return IntentParseResponse(
-        intent=IntentType.PAYMENT_INVESTIGATION,
-        description="Investigate payment transactions.",
-        parameters=IntentParameters(**parameters),
-        steps=steps,
-        confidence=0.95,
+        if self._contains_keyword(prompt, self.REPORT_KEYWORDS):
+            steps.append(
+                WorkflowStep(
+                    action="generate_payment_report",
+                    description="Generate a payment summary report.",
+                )
+            )
+
+        return IntentParseResponse(
+            intent=IntentType.PAYMENT_INVESTIGATION,
+            description="Investigate payment transactions.",
+            parameters=IntentParameters(**parameters),
+            steps=steps,
+            confidence=0.95,
     )
 
 

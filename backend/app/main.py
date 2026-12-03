@@ -2,6 +2,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.intents import router as intent_router
+from app.api.workflows import router as workflow_router
+
 
 app = FastAPI(
     title="WebIntentOS API",
@@ -18,16 +20,21 @@ app.add_middleware(
 )
 
 app.include_router(intent_router)
+app.include_router(workflow_router)
+
 
 @app.get("/api/health")
 async def health_check() -> dict[str, str]:
+
     return {
         "status": "healthy",
         "application": "WebIntentOS",
     }
 
+
 @app.get("/")
 async def root() -> dict[str, str]:
+
     return {
         "message": "Welcome to WebIntentOS"
     }
