@@ -1,14 +1,31 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.executions import router as execution_router
+
 from app.api.intents import router as intent_router
 from app.api.workflows import router as workflow_router
 
+from pathlib import Path
+from fastapi.staticfiles import StaticFiles
 
 app = FastAPI(
     title="WebIntentOS API",
     description="Intent-based workflow execution platform",
     version="1.0.0",
+)
+
+MOCK_SITE_DIRECTORY = (
+    Path(__file__).resolve().parent / "mock_site"
+)
+
+app.mount(
+    "/mock-operations",
+    StaticFiles(
+        directory=str(MOCK_SITE_DIRECTORY),
+        html=True,
+    ),
+    name="mock-operations",
 )
 
 app.add_middleware(
@@ -21,7 +38,7 @@ app.add_middleware(
 
 app.include_router(intent_router)
 app.include_router(workflow_router)
-
+app.include_router(execution_router)
 
 @app.get("/api/health")
 async def health_check() -> dict[str, str]:

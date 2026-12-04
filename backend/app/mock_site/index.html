@@ -1,0 +1,294 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebIntentOS | Mock Operations</title>
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            padding: 32px;
+            background: #f4f6f8;
+            color: #17212b;
+            font-family: Arial, sans-serif;
+        }
+
+        header {
+            background: #102a43;
+            color: white;
+            padding: 24px;
+            border-radius: 10px;
+            margin-bottom: 24px;
+        }
+
+        header h1 { margin: 0 0 8px; }
+        header p { margin: 0; color: #d9e2ec; }
+
+        section {
+            background: white;
+            padding: 24px;
+            border-radius: 10px;
+            margin-bottom: 24px;
+            border: 1px solid #d9e2ec;
+        }
+
+        .filters {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+
+        select, input, button {
+            padding: 10px 12px;
+            border: 1px solid #bcccdc;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+
+        button {
+            background: #126e82;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+
+        button:hover { background: #0b5264; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+        }
+
+        th, td {
+            padding: 12px;
+            border-bottom: 1px solid #e5eaf0;
+        }
+
+        th {
+            background: #f0f4f8;
+            font-size: 13px;
+        }
+
+        .status {
+            font-weight: bold;
+            text-transform: capitalize;
+        }
+
+        .failed { color: #c0392b; }
+        .success { color: #218838; }
+        .pending { color: #b7791f; }
+
+        #dashboard-message {
+            margin-top: 12px;
+            color: #52606d;
+            font-size: 13px;
+        }
+
+        @media (max-width: 700px) {
+            body { padding: 12px; }
+            section { overflow-x: auto; }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>Operations Dashboard</h1>
+    <p>WebIntentOS local browser automation test environment</p>
+</header>
+
+<section id="transactions-section">
+    <h2>Payment Transactions</h2>
+
+    <div class="filters">
+        <select id="transaction-status">
+            <option value="all">All statuses</option>
+            <option value="failed">Failed</option>
+            <option value="successful">Successful</option>
+            <option value="pending">Pending</option>
+        </select>
+
+        <button id="filter-transactions">Apply transaction filter</button>
+    </div>
+
+    <table id="transactions-table">
+        <thead>
+            <tr>
+                <th>Transaction ID</th>
+                <th>Customer</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th>Failure Reason</th>
+                <th>Date</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr data-status="failed">
+                <td>TXN1001</td>
+                <td>Customer A</td>
+                <td>2500</td>
+                <td class="status failed">failed</td>
+                <td>Insufficient balance</td>
+                <td>2026-11-05</td>
+            </tr>
+            <tr data-status="successful">
+                <td>TXN1002</td>
+                <td>Customer B</td>
+                <td>1800</td>
+                <td class="status success">successful</td>
+                <td>-</td>
+                <td>2026-11-08</td>
+            </tr>
+            <tr data-status="failed">
+                <td>TXN1003</td>
+                <td>Customer C</td>
+                <td>3200</td>
+                <td class="status failed">failed</td>
+                <td>Bank declined transaction</td>
+                <td>2026-11-12</td>
+            </tr>
+            <tr data-status="pending">
+                <td>TXN1004</td>
+                <td>Customer D</td>
+                <td>900</td>
+                <td class="status pending">pending</td>
+                <td>-</td>
+                <td>2026-11-15</td>
+            </tr>
+            <tr data-status="failed">
+                <td>TXN1005</td>
+                <td>Customer E</td>
+                <td>1200</td>
+                <td class="status failed">failed</td>
+                <td>Payment gateway timeout</td>
+                <td>2026-11-20</td>
+            </tr>
+        </tbody>
+    </table>
+    <p id="transaction-count">Showing 5 transactions</p>
+</section>
+
+<section id="orders-section">
+    <h2>Customer Orders</h2>
+
+    <div class="filters">
+        <select id="order-status">
+            <option value="all">All statuses</option>
+            <option value="pending">Pending</option>
+            <option value="processing">Processing</option>
+            <option value="shipped">Shipped</option>
+            <option value="delivered">Delivered</option>
+        </select>
+
+        <button id="filter-orders">Apply order filter</button>
+    </div>
+
+    <table id="orders-table">
+        <thead>
+            <tr>
+                <th>Order ID</th>
+                <th>Customer</th>
+                <th>Product</th>
+                <th>Amount</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr data-status="pending">
+                <td>ORD2001</td>
+                <td>Customer A</td>
+                <td>Laptop</td>
+                <td>55000</td>
+                <td class="status pending">pending</td>
+            </tr>
+            <tr data-status="shipped">
+                <td>ORD2002</td>
+                <td>Customer B</td>
+                <td>Keyboard</td>
+                <td>2500</td>
+                <td class="status success">shipped</td>
+            </tr>
+            <tr data-status="pending">
+                <td>ORD2003</td>
+                <td>Customer C</td>
+                <td>Monitor</td>
+                <td>12000</td>
+                <td class="status pending">pending</td>
+            </tr>
+            <tr data-status="processing">
+                <td>ORD2004</td>
+                <td>Customer D</td>
+                <td>Mouse</td>
+                <td>1200</td>
+                <td class="status pending">processing</td>
+            </tr>
+            <tr data-status="delivered">
+                <td>ORD2005</td>
+                <td>Customer E</td>
+                <td>Headphones</td>
+                <td>4000</td>
+                <td class="status success">delivered</td>
+            </tr>
+        </tbody>
+    </table>
+    <p id="order-count">Showing 5 orders</p>
+</section>
+
+<p id="dashboard-message" role="status">
+    Dashboard ready for automation.
+</p>
+
+<script>
+    function applyFilter(tableId, selectId, countId) {
+        const selectedStatus = document.getElementById(selectId).value;
+        const rows = document.querySelectorAll(
+            `#${tableId} tbody tr`
+        );
+
+        let visibleCount = 0;
+
+        rows.forEach((row) => {
+            const matches =
+                selectedStatus === "all" ||
+                row.dataset.status === selectedStatus;
+
+            row.hidden = !matches;
+
+            if (matches) visibleCount += 1;
+        });
+
+        document.getElementById(countId).textContent =
+            `Showing ${visibleCount} records`;
+
+        document.getElementById("dashboard-message").textContent =
+            `Filter applied: ${selectedStatus}`;
+
+        return visibleCount;
+    }
+
+    document.getElementById("filter-transactions")
+        .addEventListener("click", () => {
+            applyFilter(
+                "transactions-table",
+                "transaction-status",
+                "transaction-count"
+            );
+        });
+
+    document.getElementById("filter-orders")
+        .addEventListener("click", () => {
+            applyFilter(
+                "orders-table",
+                "order-status",
+                "order-count"
+            );
+        });
+</script>
+
+</body>
+</html>
