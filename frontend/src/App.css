@@ -628,3 +628,541 @@
     padding: 16px;
   }
 }
+
+/* =========================================
+   DAY 4 - WORKFLOW REVIEW
+========================================= */
+
+.workflow-review,
+.history-section {
+  margin-top: 30px;
+  background: #ffffff;
+  border: 1px solid #e3e9ed;
+  border-radius: 11px;
+  padding: 24px;
+  box-shadow: 0 4px 18px rgba(20, 37, 54, 0.035);
+}
+
+.workflow-review-header,
+.execution-result-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+}
+
+.workflow-review-header h2 {
+  font-family: "Manrope", sans-serif;
+  font-size: 19px;
+  margin: 8px 0;
+}
+
+.workflow-review-header p,
+.workflow-description p,
+.muted-text {
+  color: #788696;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.workflow-status,
+.execution-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 10px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  background: #f0f3f5;
+  color: #52606d;
+}
+
+.workflow-status.pending_approval {
+  background: #fff6e5;
+  color: #94620a;
+}
+
+.workflow-status.approved,
+.execution-status.completed {
+  background: #eaf5f2;
+  color: #176f70;
+}
+
+.workflow-status.rejected,
+.execution-status.failed {
+  background: #fff0f0;
+  color: #a52d2d;
+}
+
+.execution-status.running {
+  background: #edf3fa;
+  color: #315d88;
+}
+
+.workflow-description {
+  margin-top: 22px;
+  padding: 17px;
+  background: #f5f8f9;
+  border: 1px solid #e8eef1;
+  border-radius: 8px;
+}
+
+.workflow-description > span {
+  color: #16877f;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.workflow-description h3 {
+  margin: 8px 0;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.workflow-description code {
+  overflow-wrap: anywhere;
+}
+
+.workflow-review-section {
+  margin-top: 25px;
+}
+
+.workflow-review-section > h3,
+.execution-logs h4 {
+  font-size: 13px;
+  margin: 0 0 14px;
+}
+
+.workflow-action-list {
+  display: grid;
+  gap: 10px;
+}
+
+.workflow-action {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  padding: 14px;
+  border: 1px solid #e9eef1;
+  border-radius: 7px;
+}
+
+.workflow-action-number {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: #eaf5f2;
+  color: #176f70;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.workflow-action-content {
+  min-width: 0;
+  flex: 1;
+}
+
+.workflow-action-content strong {
+  font-size: 12px;
+}
+
+.workflow-action-content p {
+  margin: 5px 0;
+  font-size: 11px;
+  color: #788696;
+  line-height: 1.6;
+}
+
+.workflow-action-content small {
+  color: #16877f;
+  font-size: 10px;
+}
+
+.approval-notice {
+  display: flex;
+  gap: 12px;
+  margin-top: 24px;
+  padding: 15px;
+  border: 1px solid #dcebe8;
+  border-radius: 7px;
+  background: #f1f8f6;
+  color: #176f70;
+}
+
+.approval-notice strong,
+.approval-notice p {
+  display: block;
+}
+
+.approval-notice strong {
+  font-size: 12px;
+}
+
+.approval-notice p {
+  margin: 5px 0 0;
+  font-size: 11px;
+  color: #607c79;
+  line-height: 1.6;
+}
+
+.workflow-controls {
+  margin-top: 22px;
+}
+
+.rejection-field label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #52606d;
+}
+
+.rejection-field input {
+  width: 100%;
+  border: 1px solid #dce4e9;
+  border-radius: 7px;
+  padding: 11px 12px;
+  font-size: 12px;
+  outline: none;
+}
+
+.rejection-field input:focus {
+  border-color: #16877f;
+  box-shadow: 0 0 0 3px rgba(22, 135, 127, 0.08);
+}
+
+.workflow-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 15px;
+}
+
+.workflow-buttons button,
+.execution-ready button {
+  cursor: pointer;
+}
+
+.secondary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid #dce4e9;
+  border-radius: 7px;
+  padding: 11px 15px;
+  background: #ffffff;
+  color: #52606d;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.danger-button {
+  color: #a52d2d;
+  border-color: #efd3d3;
+}
+
+.danger-button:hover {
+  background: #fff5f5;
+}
+
+.execution-ready {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid #e9eef1;
+}
+
+.execution-ready > div {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  color: #176f70;
+}
+
+.execution-ready strong {
+  display: block;
+  font-size: 12px;
+}
+
+.execution-ready p {
+  margin: 5px 0 0;
+  color: #788696;
+  font-size: 11px;
+}
+
+.execution-ready button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.execution-message {
+  display: flex;
+  gap: 10px;
+  margin-top: 20px;
+  padding: 14px;
+  border-radius: 7px;
+}
+
+.rejected-message {
+  color: #a52d2d;
+  background: #fff1f1;
+  border: 1px solid #f2cccc;
+}
+
+.rejected-message strong {
+  font-size: 12px;
+}
+
+.rejected-message p {
+  margin: 5px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.pending-execution-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  color: #788696;
+  font-size: 11px;
+}
+
+.execution-result {
+  margin-top: 25px;
+  padding-top: 22px;
+  border-top: 1px solid #e9eef1;
+}
+
+.execution-result-heading h3 {
+  font-size: 14px;
+}
+
+.execution-metadata {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.execution-metadata > div {
+  min-width: 0;
+  padding: 12px;
+  background: #f7f9fa;
+  border: 1px solid #e9eef1;
+  border-radius: 7px;
+}
+
+.execution-metadata span,
+.execution-metadata strong {
+  display: block;
+}
+
+.execution-metadata span {
+  color: #8593a0;
+  font-size: 10px;
+}
+
+.execution-metadata strong {
+  margin-top: 7px;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.execution-action-result {
+  margin-top: 14px;
+  padding: 13px;
+  border: 1px solid #e9eef1;
+  border-radius: 7px;
+}
+
+.execution-action-result > strong {
+  font-size: 12px;
+}
+
+.execution-action-result pre {
+  margin: 10px 0 0;
+  padding: 12px;
+  background: #f5f7f9;
+  border-radius: 5px;
+  color: #34495e;
+  font-size: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 300px;
+  overflow: auto;
+}
+
+.execution-logs {
+  margin-top: 22px;
+}
+
+.execution-log {
+  display: grid;
+  grid-template-columns: 55px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid #edf0f2;
+}
+
+.execution-log > span:nth-child(2) {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.execution-log p {
+  grid-column: 2 / 4;
+  margin: 0;
+  font-size: 11px;
+  color: #788696;
+}
+
+.execution-log small {
+  color: #9aa6af;
+  font-size: 10px;
+}
+
+.log-level {
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.log-level.info {
+  color: #176f70;
+}
+
+.log-level.error {
+  color: #a52d2d;
+}
+
+/* =========================================
+   DAY 4 - WORKFLOW HISTORY
+========================================= */
+
+.history-count {
+  color: #788696;
+  font-size: 11px;
+}
+
+.history-list {
+  display: grid;
+  gap: 9px;
+}
+
+.history-item {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  padding: 14px;
+  background: #ffffff;
+  border: 1px solid #e8edf0;
+  border-radius: 7px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.history-item:hover,
+.history-item.selected {
+  border-color: #16877f;
+  background: #f8fbfa;
+}
+
+.history-icon {
+  width: 35px;
+  height: 35px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: #eaf5f2;
+  color: #176f70;
+  border-radius: 7px;
+}
+
+.history-details {
+  flex: 1;
+  min-width: 0;
+}
+
+.history-details strong,
+.history-details span {
+  display: block;
+}
+
+.history-details strong {
+  color: #26394a;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-details span {
+  color: #8593a0;
+  font-size: 10px;
+  margin-top: 5px;
+}
+
+.history-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 30px 15px;
+  color: #8593a0;
+  text-align: center;
+}
+
+.history-empty strong {
+  margin-top: 10px;
+  color: #52606d;
+  font-size: 12px;
+}
+
+.history-empty p {
+  font-size: 11px;
+}
+
+@media (max-width: 700px) {
+  .workflow-review,
+  .history-section {
+    padding: 17px;
+  }
+
+  .workflow-review-header,
+  .execution-ready {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .workflow-buttons {
+    justify-content: stretch;
+  }
+
+  .workflow-buttons button,
+  .execution-ready button {
+    flex: 1;
+  }
+
+  .execution-metadata {
+    grid-template-columns: 1fr;
+  }
+
+  .history-item {
+    flex-wrap: wrap;
+  }
+
+  .history-item > .workflow-status {
+    margin-left: 48px;
+  }
+}

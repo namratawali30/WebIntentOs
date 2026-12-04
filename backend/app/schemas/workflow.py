@@ -1,4 +1,3 @@
-
 from datetime import datetime
 from enum import Enum
 from typing import Optional
@@ -19,6 +18,8 @@ class WorkflowStatus(str, Enum):
 
 
 class WorkflowPreviewRequest(BaseModel):
+    """Request payload for previewing a workflow."""
+
     model_config = ConfigDict(extra="forbid")
 
     prompt: str = Field(min_length=5, max_length=2000)
@@ -28,6 +29,8 @@ class WorkflowRecord(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     workflow_id: str
+    owner_id: Optional[str] = None
+
     intent: IntentType
     description: str
     parameters: IntentParameters

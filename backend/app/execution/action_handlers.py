@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Any
 
 from playwright.async_api import Page
@@ -8,44 +9,96 @@ from app.automation.dom_inspector import DOMInspector
 class ActionHandlers:
     """Executes predefined, read-only operations on the mock dashboard."""
 
-    def __init__(self):
+    TRANSACTION_STATUSES = {
+        "all",
+        "failed",
+        "successful",
+        "pending",
+    }
+
+    ORDER_STATUSES = {
+        "all",
+        "pending",
+        "processing",
+        "shipped",
+        "delivered",
+        "delayed",
+        "completed",
+        "cancelled",
+    }
+
+    def __init__(self) -> None:
         self.inspector = DOMInspector()
 
     @staticmethod
-    def _parameter_dict(parameters: Any) -> dict:
+    def _parameter_dict(parameters: Any) -> dict[str, Any]:
         if hasattr(parameters, "model_dump"):
-            return parameters.model_dump()
+            values = parameters.model_dump()
+        elif isinstance(parameters, dict):
+            values = dict(parameters)
+        else:
+            raise ValueError("Invalid workflow parameters.")
 
-        if isinstance(parameters, dict):
-            return parameters
+        for key in ("date_from", "date_to"):
+            value = values.get(key)
 
-        return {}
+            if isinstance(value, date):
+                values[key] = value.isoformat()
+
+        return values
+
+    @staticmethod
+    def _validate_date_range(parameters: dict[str, Any]) -> tuple[str, str]:
+        date_from = parameters.get("date_from")
+        date_to = parameters.get("date_to")
+
+        if bool(date_from) != bool(date_to):
+            raise ValueError(
+                "Both date_from and date_to are required."
+            )
+
+        if not date_from:
+            return "", ""
+
+        try:
+            start = date.fromisoformat(date_from)
+            end = date.fromisoformat(date_to)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                "Dates must use valid YYYY-MM-DD values."
+            ) from exc
+
+        if start > end:
+            raise ValueError(
+                "The start date cannot be later than the end date."
+            )
+
+        return start.isoformat(), end.isoformat()
 
     async def _apply_transaction_filter(
         self,
         page: Page,
-        parameters: dict,
+        parameters: dict[str, Any],
     ) -> list[dict[str, str]]:
-
-        status = parameters.get("status", "all")
-
-        allowed_statuses = {
+        status = parameters.get("payment_status") or parameters.get(
+            "status",
             "all",
-            "failed",
-            "successful",
-            "pending",
-        }
+        )
 
-        if status not in allowed_statuses:
+        if status is None:
             status = "all"
 
-        await page.locator(
-            "#transaction-status"
-        ).select_option(status)
+        if status not in self.TRANSACTION_STATUSES:
+            raise ValueError(
+                f"Unsupported transaction status: {status}."
+            )
 
-        await page.locator(
-            "#filter-transactions"
-        ).click()
+        date_from, date_to = self._validate_date_range(parameters)
+
+        await page.locator("#transaction-status").select_option(status)
+        await page.locator("#transaction-date-from").fill(date_from)
+        await page.locator("#transaction-date-to").fill(date_to)
+        await page.locator("#filter-transactions").click()
 
         return await self.inspector.read_table(
             page,
@@ -55,37 +108,64 @@ class ActionHandlers:
     async def _apply_order_filter(
         self,
         page: Page,
-        parameters: dict,
+        parameters: dict[str, Any],
     ) -> list[dict[str, str]]:
+        status = parameters.get("order_status", "all")
 
-        status = parameters.get(
-            "order_status",
-            parameters.get("status", "all"),
-        )
-
-        allowed_statuses = {
-            "all",
-            "pending",
-            "processing",
-            "shipped",
-            "delivered",
-        }
-
-        if status not in allowed_statuses:
+        if status is None:
             status = "all"
 
-        await page.locator(
-            "#order-status"
-        ).select_option(status)
+        if status not in self.ORDER_STATUSES:
+            raise ValueError(
+                f"Unsupported order status: {status}."
+            )
 
-        await page.locator(
-            "#filter-orders"
-        ).click()
+        date_from, date_to = self._validate_date_range(parameters)
+
+        await page.locator("#order-status").select_option(status)
+        await page.locator("#order-date-from").fill(date_from)
+        await page.locator("#order-date-to").fill(date_to)
+        await page.locator("#filter-orders").click()
 
         return await self.inspector.read_table(
             page,
             "orders-table",
         )
+
+    @staticmethod
+    def _status_counts(
+        records: list[dict[str, str]],
+    ) -> dict[str, int]:
+        counts: dict[str, int] = {}
+
+        for row in records:
+            status = row.get("status", "").lower()
+            counts[status] = counts.get(status, 0) + 1
+
+        return counts
+
+    @staticmethod
+    def _amount_total(
+        records: list[dict[str, str]],
+    ) -> float:
+        total = 0.0
+
+        for row in records:
+            raw_amount = row.get("amount", "0")
+            cleaned_amount = (
+                raw_amount.replace(",", "")
+                .replace("₹", "")
+                .strip()
+            )
+
+            try:
+                total += float(cleaned_amount)
+            except ValueError as exc:
+                raise ValueError(
+                    f"Invalid amount value in dashboard record: {raw_amount}"
+                ) from exc
+
+        return round(total, 2)
 
     async def execute(
         self,
@@ -93,11 +173,9 @@ class ActionHandlers:
         page: Page,
         parameters: Any,
     ) -> dict[str, Any]:
-
         params = self._parameter_dict(parameters)
 
         if action_name == "filter_transactions":
-
             records = await self._apply_transaction_filter(
                 page,
                 params,
@@ -110,20 +188,21 @@ class ActionHandlers:
             }
 
         if action_name == "retrieve_failure_reasons":
+            failure_params = {
+                **params,
+                "status": "failed",
+                "payment_status": None,
+            }
 
             records = await self._apply_transaction_filter(
                 page,
-                {"status": "failed"},
+                failure_params,
             )
 
             failures = [
                 {
-                    "transaction_id": row.get(
-                        "transaction id", ""
-                    ),
-                    "failure_reason": row.get(
-                        "failure reason", ""
-                    ),
+                    "transaction_id": row.get("transaction id", ""),
+                    "failure_reason": row.get("failure reason", ""),
                 }
                 for row in records
             ]
@@ -135,7 +214,6 @@ class ActionHandlers:
             }
 
         if action_name == "retrieve_transaction_details":
-
             records = await self._apply_transaction_filter(
                 page,
                 params,
@@ -148,34 +226,21 @@ class ActionHandlers:
             }
 
         if action_name == "generate_payment_report":
-
-            records = await self.inspector.read_table(
+            records = await self._apply_transaction_filter(
                 page,
-                "transactions-table",
+                params,
             )
-
-            amounts = [
-                float(row["amount"])
-                for row in records
-            ]
-
-            status_counts: dict[str, int] = {}
-
-            for row in records:
-                status = row["status"].lower()
-                status_counts[status] = (
-                    status_counts.get(status, 0) + 1
-                )
 
             return {
                 "action": action_name,
                 "total_transactions": len(records),
-                "total_amount": sum(amounts),
-                "status_summary": status_counts,
+                "total_amount": self._amount_total(records),
+                "status_summary": self._status_counts(records),
+                "date_from": params.get("date_from"),
+                "date_to": params.get("date_to"),
             }
 
         if action_name == "filter_orders":
-
             records = await self._apply_order_filter(
                 page,
                 params,
@@ -188,78 +253,70 @@ class ActionHandlers:
             }
 
         if action_name == "summarize_orders":
-
-            records = await self.inspector.read_table(
+            records = await self._apply_order_filter(
                 page,
-                "orders-table",
+                params,
             )
-
-            status_counts: dict[str, int] = {}
-
-            for row in records:
-                status = row["status"].lower()
-                status_counts[status] = (
-                    status_counts.get(status, 0) + 1
-                )
 
             return {
                 "action": action_name,
                 "total_orders": len(records),
-                "status_summary": status_counts,
+                "status_summary": self._status_counts(records),
+                "total_amount": self._amount_total(records),
+                "date_from": params.get("date_from"),
+                "date_to": params.get("date_to"),
             }
 
-        if action_name == "collect_operational_metrics":
-
-            transactions = await self.inspector.read_table(
+        if action_name in {
+            "collect_operational_metrics",
+            "generate_operational_report",
+        }:
+            transactions = await self._apply_transaction_filter(
                 page,
-                "transactions-table",
+                {},
             )
 
-            orders = await self.inspector.read_table(
+            orders = await self._apply_order_filter(
                 page,
-                "orders-table",
+                params,
             )
 
-            return {
-                "action": action_name,
+            # Operational reports use the same date range for both datasets.
+            # Apply transaction filters again with the requested date range.
+            transactions = await self._apply_transaction_filter(
+                page,
+                {
+                    "date_from": params.get("date_from"),
+                    "date_to": params.get("date_to"),
+                },
+            )
+
+            metrics = {
                 "transaction_count": len(transactions),
                 "order_count": len(orders),
                 "failed_transaction_count": sum(
-                    row["status"].lower() == "failed"
+                    row.get("status", "").lower() == "failed"
                     for row in transactions
                 ),
                 "pending_order_count": sum(
-                    row["status"].lower() == "pending"
+                    row.get("status", "").lower() == "pending"
                     for row in orders
                 ),
+                "transaction_amount": self._amount_total(transactions),
+                "order_amount": self._amount_total(orders),
             }
 
-        if action_name == "generate_operational_report":
-
-            transactions = await self.inspector.read_table(
-                page,
-                "transactions-table",
-            )
-
-            orders = await self.inspector.read_table(
-                page,
-                "orders-table",
-            )
+            if action_name == "collect_operational_metrics":
+                return {
+                    "action": action_name,
+                    **metrics,
+                }
 
             return {
                 "action": action_name,
-                "report": {
-                    "total_transactions": len(transactions),
-                    "total_orders": len(orders),
-                    "failed_transactions": sum(
-                        row["status"].lower() == "failed"
-                        for row in transactions
-                    ),
-                    "pending_orders": sum(
-                        row["status"].lower() == "pending"
-                        for row in orders
-                    ),
-                },
+                "report": metrics,
+                "date_from": params.get("date_from"),
+                "date_to": params.get("date_to"),
             }
 
         raise ValueError(

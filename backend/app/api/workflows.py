@@ -1,19 +1,21 @@
 import logging
+from importlib import import_module
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
+from app.core.auth_dependencies import get_current_user
 from app.core.intent_service import IntentService
 from app.core.permission_manager import PermissionManager
 from app.core.workflow_service import WorkflowService
 from app.providers.rule_based import RuleBasedIntentProvider
 from app.registry.workflow_registry import WorkflowRegistry
 from app.schemas.intent import IntentParseRequest
+from app.schemas.user import AuthenticatedUser
 from app.schemas.workflow import (
     WorkflowDecisionRequest,
     WorkflowPreviewRequest,
     WorkflowRecord,
 )
-from app.storage.workflow_store import WorkflowStore
 
 
 router = APIRouter(
@@ -23,20 +25,14 @@ router = APIRouter(
 
 logger = logging.getLogger(__name__)
 
-
-# Application dependencies.
 registry = WorkflowRegistry()
-
 provider = RuleBasedIntentProvider()
-
-intent_service = IntentService(
-    provider=provider,
+intent_service = IntentService(provider=provider)
+permission_manager = PermissionManager(registry=registry)
+WorkflowStore = getattr(
+    import_module("app.storage.workflow_store"),
+    "WorkflowStore",
 )
-
-permission_manager = PermissionManager(
-    registry=registry,
-)
-
 store = WorkflowStore()
 
 workflow_service = WorkflowService(
@@ -47,22 +43,19 @@ workflow_service = WorkflowService(
 )
 
 
-@router.post(
-    "/preview",
-    response_model=WorkflowRecord,
-)
+@router.post("/preview", response_model=WorkflowRecord)
 def create_workflow_preview(
     request: WorkflowPreviewRequest,
+    current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> WorkflowRecord:
-    """Create and return a workflow preview for the submitted prompt."""
-
     try:
         intent_request = IntentParseRequest(
             prompt=request.prompt
         )
 
         return workflow_service.create_preview(
-            intent_request
+            intent_request,
+            owner_id=current_user.user_id,
         )
 
     except ValueError as exc:
@@ -70,45 +63,31 @@ def create_workflow_preview(
             status_code=422,
             detail=str(exc),
         ) from exc
-    # except Exception as exc:
-    #     logger.exception("Workflow preview creation failed")
 
-    #     raise HTTPException(
-    #         status_code=500,
-    #         detail="Unable to create workflow preview.",
-    #     ) from exc
-    except Exception as exc:
-        import traceback
-
-        traceback.print_exc()
-
-        raise HTTPException(
-            status_code=500,
-            detail=str(exc),
-        ) from exc
-    
-    except Exception as exc:
+    except Exception:
+        logger.exception("Workflow preview creation failed.")
         raise HTTPException(
             status_code=500,
             detail="Unable to create workflow preview.",
-        ) from exc
-       
-@router.get(
-    "/{workflow_id}",
-    response_model=WorkflowRecord,
-)
+        ) from None
+
+
+@router.get("/{workflow_id}", response_model=WorkflowRecord)
 def get_workflow(
     workflow_id: str,
+    current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> WorkflowRecord:
-
     try:
-        return workflow_service.get_workflow(workflow_id)
+        return workflow_service.get_workflow(
+            workflow_id,
+            current_user.user_id,
+        )
 
-    except LookupError as exc:
+    except LookupError:
         raise HTTPException(
             status_code=404,
-            detail=str(exc),
-        ) from exc
+            detail="Workflow not found.",
+        ) from None
 
 
 @router.post(
@@ -117,18 +96,19 @@ def get_workflow(
 )
 def approve_workflow(
     workflow_id: str,
+    current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> WorkflowRecord:
-
     try:
         return workflow_service.approve_workflow(
-            workflow_id
+            workflow_id,
+            current_user.user_id,
         )
 
-    except LookupError as exc:
+    except LookupError:
         raise HTTPException(
             status_code=404,
-            detail=str(exc),
-        ) from exc
+            detail="Workflow not found.",
+        ) from None
 
     except ValueError as exc:
         raise HTTPException(
@@ -144,19 +124,20 @@ def approve_workflow(
 def reject_workflow(
     workflow_id: str,
     request: WorkflowDecisionRequest,
+    current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> WorkflowRecord:
-
     try:
         return workflow_service.reject_workflow(
             workflow_id,
+            current_user.user_id,
             request.reason,
         )
 
-    except LookupError as exc:
+    except LookupError:
         raise HTTPException(
             status_code=404,
-            detail=str(exc),
-        ) from exc
+            detail="Workflow not found.",
+        ) from None
 
     except ValueError as exc:
         raise HTTPException(
@@ -165,12 +146,12 @@ def reject_workflow(
         ) from exc
 
 
-@router.get(
-    "/",
-    response_model=list[WorkflowRecord],
-)
+@router.get("/", response_model=list[WorkflowRecord])
 def get_workflow_history(
     limit: int = Query(default=50, ge=1, le=100),
+    current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> list[WorkflowRecord]:
-
-    return workflow_service.get_history(limit)
+    return workflow_service.get_history(
+        owner_id=current_user.user_id,
+        limit=limit,
+    )

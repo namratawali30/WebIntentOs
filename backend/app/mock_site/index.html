@@ -5,247 +5,689 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>WebIntentOS | Mock Operations</title>
+
     <style>
-        * { box-sizing: border-box; }
+        :root {
+            --navy: #142d4e;
+            --navy-light: #203f63;
+            --teal: #168b83;
+            --teal-hover: #11766f;
+            --background: #f4f7fa;
+            --surface: #ffffff;
+            --border: #e1e7ed;
+            --text: #253447;
+            --muted: #718096;
+            --danger: #c0392b;
+            --success: #23865b;
+            --warning: #a66a13;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
 
         body {
             margin: 0;
-            padding: 32px;
-            background: #f4f6f8;
-            color: #17212b;
-            font-family: Arial, sans-serif;
+            font-family: Arial, Helvetica, sans-serif;
+            background: var(--background);
+            color: var(--text);
         }
 
         header {
-            background: #102a43;
+            background: var(--navy);
             color: white;
-            padding: 24px;
-            border-radius: 10px;
-            margin-bottom: 24px;
+            padding: 22px 32px;
         }
 
-        header h1 { margin: 0 0 8px; }
-        header p { margin: 0; color: #d9e2ec; }
-
-        section {
-            background: white;
-            padding: 24px;
-            border-radius: 10px;
-            margin-bottom: 24px;
-            border: 1px solid #d9e2ec;
+        header h1 {
+            margin: 0;
+            font-size: 23px;
+            font-weight: 600;
         }
 
-        .filters {
+        header p {
+            margin: 7px 0 0;
+            color: #d2dce8;
+            font-size: 13px;
+        }
+
+        main {
+            max-width: 1440px;
+            margin: 0 auto;
+            padding: 28px 32px;
+        }
+
+        .dashboard-message {
+            background: #eaf3f5;
+            border: 1px solid #d4e5e9;
+            border-radius: 6px;
+            padding: 13px 16px;
+            margin-bottom: 24px;
+            color: var(--navy);
+            font-size: 13px;
+            min-height: 42px;
+        }
+
+        .section {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 24px;
+            margin-bottom: 26px;
+            box-shadow: 0 2px 8px rgba(20, 45, 78, 0.04);
+        }
+
+        .section-header {
             display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        .section-header h2 {
+            margin: 0;
+            font-size: 19px;
+            color: var(--navy);
+        }
+
+        .section-description {
+            color: var(--muted);
+            font-size: 13px;
+            margin: 7px 0 0;
+        }
+
+        .filter-controls {
+            display: flex;
+            align-items: end;
             flex-wrap: wrap;
             gap: 12px;
-            margin-bottom: 18px;
+            margin-bottom: 20px;
+            padding: 16px;
+            background: #f8fafc;
+            border: 1px solid var(--border);
+            border-radius: 6px;
         }
 
-        select, input, button {
-            padding: 10px 12px;
-            border: 1px solid #bcccdc;
-            border-radius: 6px;
-            font-size: 14px;
+        .filter-field {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        label {
+            font-size: 12px;
+            font-weight: 600;
+            color: #4b5c70;
+        }
+
+        select,
+        input[type="date"] {
+            min-height: 38px;
+            padding: 8px 10px;
+            border: 1px solid #cbd5df;
+            border-radius: 5px;
+            background: white;
+            color: var(--text);
+            font-size: 13px;
+        }
+
+        select:focus,
+        input[type="date"]:focus {
+            outline: 2px solid rgba(22, 139, 131, 0.2);
+            border-color: var(--teal);
         }
 
         button {
-            background: #126e82;
-            color: white;
+            min-height: 38px;
+            padding: 9px 18px;
             border: none;
+            border-radius: 5px;
+            background: var(--teal);
+            color: white;
+            font-size: 13px;
+            font-weight: 600;
             cursor: pointer;
+            transition: background 0.15s ease;
         }
 
-        button:hover { background: #0b5264; }
+        button:hover {
+            background: var(--teal-hover);
+        }
+
+        button:focus-visible {
+            outline: 3px solid rgba(22, 139, 131, 0.3);
+            outline-offset: 2px;
+        }
+
+        .table-wrapper {
+            width: 100%;
+            overflow-x: auto;
+        }
 
         table {
             width: 100%;
             border-collapse: collapse;
-            text-align: left;
+            font-size: 13px;
+            white-space: nowrap;
         }
 
-        th, td {
-            padding: 12px;
-            border-bottom: 1px solid #e5eaf0;
+        thead {
+            background: #edf2f7;
         }
 
         th {
-            background: #f0f4f8;
-            font-size: 13px;
+            padding: 13px 14px;
+            text-align: left;
+            color: var(--navy);
+            font-weight: 600;
+            border-bottom: 1px solid var(--border);
+        }
+
+        td {
+            padding: 13px 14px;
+            border-bottom: 1px solid #edf0f3;
+            color: #425267;
+        }
+
+        tbody tr:hover {
+            background: #f8fafc;
+        }
+
+        tbody tr[hidden] {
+            display: none !important;
         }
 
         .status {
-            font-weight: bold;
+            display: inline-block;
+            padding: 5px 9px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 600;
             text-transform: capitalize;
         }
 
-        .failed { color: #c0392b; }
-        .success { color: #218838; }
-        .pending { color: #b7791f; }
-
-        #dashboard-message {
-            margin-top: 12px;
-            color: #52606d;
-            font-size: 13px;
+        .status-failed,
+        .status-cancelled {
+            background: #fcebea;
+            color: var(--danger);
         }
 
-        @media (max-width: 700px) {
-            body { padding: 12px; }
-            section { overflow-x: auto; }
+        .status-successful,
+        .status-completed,
+        .status-delivered {
+            background: #e7f5ed;
+            color: var(--success);
+        }
+
+        .status-pending,
+        .status-delayed {
+            background: #fff4df;
+            color: var(--warning);
+        }
+
+        .status-processing,
+        .status-shipped {
+            background: #e9f0fb;
+            color: #315f9a;
+        }
+
+        .table-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-top: 16px;
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .record-count {
+            font-weight: 600;
+            color: var(--navy);
+        }
+
+        .reset-button {
+            background: transparent;
+            color: var(--teal);
+            border: 1px solid var(--teal);
+        }
+
+        .reset-button:hover {
+            background: #eaf6f4;
+            color: var(--teal-hover);
+        }
+
+        footer {
+            text-align: center;
+            padding: 20px;
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        @media (max-width: 768px) {
+            header {
+                padding: 20px;
+            }
+
+            main {
+                padding: 18px 14px;
+            }
+
+            .section {
+                padding: 16px;
+            }
+
+            .filter-controls {
+                align-items: stretch;
+                flex-direction: column;
+            }
+
+            .filter-field,
+            select,
+            input[type="date"],
+            .filter-controls button {
+                width: 100%;
+            }
         }
     </style>
 </head>
+
 <body>
 
 <header>
     <h1>Operations Dashboard</h1>
-    <p>WebIntentOS local browser automation test environment</p>
+    <p>WebIntentOS controlled operations environment</p>
 </header>
 
-<section id="transactions-section">
-    <h2>Payment Transactions</h2>
+<main>
 
-    <div class="filters">
-        <select id="transaction-status">
-            <option value="all">All statuses</option>
-            <option value="failed">Failed</option>
-            <option value="successful">Successful</option>
-            <option value="pending">Pending</option>
-        </select>
-
-        <button id="filter-transactions">Apply transaction filter</button>
+    <div
+        id="dashboard-message"
+        class="dashboard-message"
+        role="status"
+        aria-live="polite"
+    >
+        Dashboard ready. Select filters to view operational records.
     </div>
 
-    <table id="transactions-table">
-        <thead>
-            <tr>
-                <th>Transaction ID</th>
-                <th>Customer</th>
-                <th>Amount</th>
-                <th>Status</th>
-                <th>Failure Reason</th>
-                <th>Date</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr data-status="failed">
-                <td>TXN1001</td>
-                <td>Customer A</td>
-                <td>2500</td>
-                <td class="status failed">failed</td>
-                <td>Insufficient balance</td>
-                <td>2026-11-05</td>
-            </tr>
-            <tr data-status="successful">
-                <td>TXN1002</td>
-                <td>Customer B</td>
-                <td>1800</td>
-                <td class="status success">successful</td>
-                <td>-</td>
-                <td>2026-11-08</td>
-            </tr>
-            <tr data-status="failed">
-                <td>TXN1003</td>
-                <td>Customer C</td>
-                <td>3200</td>
-                <td class="status failed">failed</td>
-                <td>Bank declined transaction</td>
-                <td>2026-11-12</td>
-            </tr>
-            <tr data-status="pending">
-                <td>TXN1004</td>
-                <td>Customer D</td>
-                <td>900</td>
-                <td class="status pending">pending</td>
-                <td>-</td>
-                <td>2026-11-15</td>
-            </tr>
-            <tr data-status="failed">
-                <td>TXN1005</td>
-                <td>Customer E</td>
-                <td>1200</td>
-                <td class="status failed">failed</td>
-                <td>Payment gateway timeout</td>
-                <td>2026-11-20</td>
-            </tr>
-        </tbody>
-    </table>
-    <p id="transaction-count">Showing 5 transactions</p>
-</section>
+    <!-- TRANSACTIONS SECTION -->
 
-<section id="orders-section">
-    <h2>Customer Orders</h2>
+    <section class="section" id="transactions-section">
 
-    <div class="filters">
-        <select id="order-status">
-            <option value="all">All statuses</option>
-            <option value="pending">Pending</option>
-            <option value="processing">Processing</option>
-            <option value="shipped">Shipped</option>
-            <option value="delivered">Delivered</option>
-        </select>
+        <div class="section-header">
+            <div>
+                <h2>Transactions</h2>
+                <p class="section-description">
+                    Review payment transactions and investigate failures.
+                </p>
+            </div>
+        </div>
 
-        <button id="filter-orders">Apply order filter</button>
-    </div>
+        <div class="filter-controls">
 
-    <table id="orders-table">
-        <thead>
-            <tr>
-                <th>Order ID</th>
-                <th>Customer</th>
-                <th>Product</th>
-                <th>Amount</th>
-                <th>Status</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr data-status="pending">
-                <td>ORD2001</td>
-                <td>Customer A</td>
-                <td>Laptop</td>
-                <td>55000</td>
-                <td class="status pending">pending</td>
-            </tr>
-            <tr data-status="shipped">
-                <td>ORD2002</td>
-                <td>Customer B</td>
-                <td>Keyboard</td>
-                <td>2500</td>
-                <td class="status success">shipped</td>
-            </tr>
-            <tr data-status="pending">
-                <td>ORD2003</td>
-                <td>Customer C</td>
-                <td>Monitor</td>
-                <td>12000</td>
-                <td class="status pending">pending</td>
-            </tr>
-            <tr data-status="processing">
-                <td>ORD2004</td>
-                <td>Customer D</td>
-                <td>Mouse</td>
-                <td>1200</td>
-                <td class="status pending">processing</td>
-            </tr>
-            <tr data-status="delivered">
-                <td>ORD2005</td>
-                <td>Customer E</td>
-                <td>Headphones</td>
-                <td>4000</td>
-                <td class="status success">delivered</td>
-            </tr>
-        </tbody>
-    </table>
-    <p id="order-count">Showing 5 orders</p>
-</section>
+            <div class="filter-field">
+                <label for="transaction-status">Transaction status</label>
 
-<p id="dashboard-message" role="status">
-    Dashboard ready for automation.
-</p>
+                <select id="transaction-status">
+                    <option value="all">All statuses</option>
+                    <option value="failed">Failed</option>
+                    <option value="successful">Successful</option>
+                    <option value="pending">Pending</option>
+                </select>
+            </div>
+
+            <div class="filter-field">
+                <label for="transaction-date-from">From date</label>
+
+                <input
+                    type="date"
+                    id="transaction-date-from"
+                    aria-label="Transaction start date"
+                >
+            </div>
+
+            <div class="filter-field">
+                <label for="transaction-date-to">To date</label>
+
+                <input
+                    type="date"
+                    id="transaction-date-to"
+                    aria-label="Transaction end date"
+                >
+            </div>
+
+            <button id="filter-transactions" type="button">
+                Apply Filter
+            </button>
+
+            <button
+                id="reset-transactions"
+                class="reset-button"
+                type="button"
+            >
+                Reset
+            </button>
+
+        </div>
+
+        <div class="table-wrapper">
+
+            <table id="transactions-table">
+
+                <thead>
+                    <tr>
+                        <th>Transaction ID</th>
+                        <th>Customer</th>
+                        <th>Amount</th>
+                        <th>Status</th>
+                        <th>Failure Reason</th>
+                        <th>Date</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    <tr data-status="failed" data-date="2026-10-28">
+                        <td>TXN1001</td>
+                        <td>Customer A</td>
+                        <td>2500</td>
+                        <td><span class="status status-failed">failed</span></td>
+                        <td>Insufficient balance</td>
+                        <td>2026-10-28</td>
+                    </tr>
+
+                    <tr data-status="successful" data-date="2026-11-08">
+                        <td>TXN1002</td>
+                        <td>Customer B</td>
+                        <td>1800</td>
+                        <td><span class="status status-successful">successful</span></td>
+                        <td>-</td>
+                        <td>2026-11-08</td>
+                    </tr>
+
+                    <tr data-status="failed" data-date="2026-11-12">
+                        <td>TXN1003</td>
+                        <td>Customer C</td>
+                        <td>3200</td>
+                        <td><span class="status status-failed">failed</span></td>
+                        <td>Bank declined transaction</td>
+                        <td>2026-11-12</td>
+                    </tr>
+
+                    <tr data-status="pending" data-date="2026-11-15">
+                        <td>TXN1004</td>
+                        <td>Customer D</td>
+                        <td>900</td>
+                        <td><span class="status status-pending">pending</span></td>
+                        <td>-</td>
+                        <td>2026-11-15</td>
+                    </tr>
+
+                    <tr data-status="failed" data-date="2026-11-20">
+                        <td>TXN1005</td>
+                        <td>Customer E</td>
+                        <td>1200</td>
+                        <td><span class="status status-failed">failed</span></td>
+                        <td>Payment gateway timeout</td>
+                        <td>2026-11-20</td>
+                    </tr>
+
+                    <tr data-status="successful" data-date="2026-12-01">
+                        <td>TXN1006</td>
+                        <td>Customer F</td>
+                        <td>4500</td>
+                        <td><span class="status status-successful">successful</span></td>
+                        <td>-</td>
+                        <td>2026-12-01</td>
+                    </tr>
+
+                    <tr data-status="pending" data-date="2026-12-02">
+                        <td>TXN1007</td>
+                        <td>Customer G</td>
+                        <td>2100</td>
+                        <td><span class="status status-pending">pending</span></td>
+                        <td>-</td>
+                        <td>2026-12-02</td>
+                    </tr>
+
+                    <tr data-status="failed" data-date="2026-10-15">
+                        <td>TXN1008</td>
+                        <td>Customer H</td>
+                        <td>1750</td>
+                        <td><span class="status status-failed">failed</span></td>
+                        <td>Invalid account details</td>
+                        <td>2026-10-15</td>
+                    </tr>
+
+                </tbody>
+            </table>
+
+        </div>
+
+        <div class="table-footer">
+            <span
+                id="transaction-count"
+                class="record-count"
+            >
+                Showing 8 transactions
+            </span>
+            <span>Transaction records</span>
+        </div>
+
+    </section>
+
+    <!-- ORDERS SECTION -->
+
+    <section class="section" id="orders-section">
+
+        <div class="section-header">
+            <div>
+                <h2>Orders</h2>
+                <p class="section-description">
+                    Monitor order processing and fulfilment statuses.
+                </p>
+            </div>
+        </div>
+
+        <div class="filter-controls">
+
+            <div class="filter-field">
+                <label for="order-status">Order status</label>
+
+                <select id="order-status">
+                    <option value="all">All statuses</option>
+                    <option value="pending">Pending</option>
+                    <option value="processing">Processing</option>
+                    <option value="shipped">Shipped</option>
+                    <option value="delivered">Delivered</option>
+                    <option value="delayed">Delayed</option>
+                    <option value="completed">Completed</option>
+                    <option value="cancelled">Cancelled</option>
+                </select>
+            </div>
+
+            <div class="filter-field">
+                <label for="order-date-from">From date</label>
+
+                <input
+                    type="date"
+                    id="order-date-from"
+                    aria-label="Order start date"
+                >
+            </div>
+
+            <div class="filter-field">
+                <label for="order-date-to">To date</label>
+
+                <input
+                    type="date"
+                    id="order-date-to"
+                    aria-label="Order end date"
+                >
+            </div>
+
+            <button id="filter-orders" type="button">
+                Apply Filter
+            </button>
+
+            <button
+                id="reset-orders"
+                class="reset-button"
+                type="button"
+            >
+                Reset
+            </button>
+
+        </div>
+
+        <div class="table-wrapper">
+
+            <table id="orders-table">
+
+                <thead>
+                    <tr>
+                        <th>Order ID</th>
+                        <th>Customer</th>
+                        <th>Product</th>
+                        <th>Amount</th>
+                        <th>Status</th>
+                        <th>Date</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    <tr data-status="pending" data-date="2026-10-25">
+                        <td>ORD2001</td>
+                        <td>Customer A</td>
+                        <td>Laptop</td>
+                        <td>55000</td>
+                        <td><span class="status status-pending">pending</span></td>
+                        <td>2026-10-25</td>
+                    </tr>
+
+                    <tr data-status="shipped" data-date="2026-11-09">
+                        <td>ORD2002</td>
+                        <td>Customer B</td>
+                        <td>Keyboard</td>
+                        <td>2500</td>
+                        <td><span class="status status-shipped">shipped</span></td>
+                        <td>2026-11-09</td>
+                    </tr>
+
+                    <tr data-status="pending" data-date="2026-11-13">
+                        <td>ORD2003</td>
+                        <td>Customer C</td>
+                        <td>Monitor</td>
+                        <td>12000</td>
+                        <td><span class="status status-pending">pending</span></td>
+                        <td>2026-11-13</td>
+                    </tr>
+
+                    <tr data-status="processing" data-date="2026-11-18">
+                        <td>ORD2004</td>
+                        <td>Customer D</td>
+                        <td>Mouse</td>
+                        <td>1200</td>
+                        <td><span class="status status-processing">processing</span></td>
+                        <td>2026-11-18</td>
+                    </tr>
+
+                    <tr data-status="delivered" data-date="2026-11-25">
+                        <td>ORD2005</td>
+                        <td>Customer E</td>
+                        <td>Headphones</td>
+                        <td>4000</td>
+                        <td><span class="status status-delivered">delivered</span></td>
+                        <td>2026-11-25</td>
+                    </tr>
+
+                    <tr data-status="delayed" data-date="2026-12-01">
+                        <td>ORD2006</td>
+                        <td>Customer F</td>
+                        <td>Tablet</td>
+                        <td>18000</td>
+                        <td><span class="status status-delayed">delayed</span></td>
+                        <td>2026-12-01</td>
+                    </tr>
+
+                    <tr data-status="completed" data-date="2026-12-02">
+                        <td>ORD2007</td>
+                        <td>Customer G</td>
+                        <td>Keyboard</td>
+                        <td>3200</td>
+                        <td><span class="status status-completed">completed</span></td>
+                        <td>2026-12-02</td>
+                    </tr>
+
+                    <tr data-status="cancelled" data-date="2026-10-12">
+                        <td>ORD2008</td>
+                        <td>Customer H</td>
+                        <td>Monitor</td>
+                        <td>14500</td>
+                        <td><span class="status status-cancelled">cancelled</span></td>
+                        <td>2026-10-12</td>
+                    </tr>
+
+                </tbody>
+            </table>
+
+        </div>
+
+        <div class="table-footer">
+            <span
+                id="order-count"
+                class="record-count"
+            >
+                Showing 8 orders
+            </span>
+            <span>Order records</span>
+        </div>
+
+    </section>
+
+</main>
+
+<footer>
+    WebIntentOS Mock Operations Environment
+</footer>
 
 <script>
-    function applyFilter(tableId, selectId, countId) {
-        const selectedStatus = document.getElementById(selectId).value;
+    function applyFilter(
+        tableId,
+        selectId,
+        fromDateId,
+        toDateId,
+        countId,
+        recordName
+    ) {
+        const selectedStatus =
+            document.getElementById(selectId).value;
+
+        const fromDate =
+            document.getElementById(fromDateId).value;
+
+        const toDate =
+            document.getElementById(toDateId).value;
+
+        const message =
+            document.getElementById("dashboard-message");
+
+        if (Boolean(fromDate) !== Boolean(toDate)) {
+            message.textContent =
+                "Please provide both a start date and an end date.";
+            return false;
+        }
+
+        if (fromDate && toDate && fromDate > toDate) {
+            message.textContent =
+                "Start date cannot be later than end date.";
+            return false;
+        }
+
         const rows = document.querySelectorAll(
             `#${tableId} tbody tr`
         );
@@ -253,39 +695,118 @@
         let visibleCount = 0;
 
         rows.forEach((row) => {
-            const matches =
+            const rowStatus = row.dataset.status;
+            const rowDate = row.dataset.date;
+
+            const matchesStatus =
                 selectedStatus === "all" ||
-                row.dataset.status === selectedStatus;
+                rowStatus === selectedStatus;
+
+            const matchesStartDate =
+                !fromDate || rowDate >= fromDate;
+
+            const matchesEndDate =
+                !toDate || rowDate <= toDate;
+
+            const matches =
+                matchesStatus &&
+                matchesStartDate &&
+                matchesEndDate;
 
             row.hidden = !matches;
 
-            if (matches) visibleCount += 1;
+            if (matches) {
+                visibleCount += 1;
+            }
         });
 
         document.getElementById(countId).textContent =
-            `Showing ${visibleCount} records`;
+            `Showing ${visibleCount} ${recordName}`;
 
-        document.getElementById("dashboard-message").textContent =
-            `Filter applied: ${selectedStatus}`;
+        message.textContent =
+            `Filter applied: ${selectedStatus}, ` +
+            `${fromDate || "any date"} to ${toDate || "any date"}`;
 
-        return visibleCount;
+        return true;
     }
 
-    document.getElementById("filter-transactions")
+    function resetFilter(
+        tableId,
+        selectId,
+        fromDateId,
+        toDateId,
+        countId,
+        recordName
+    ) {
+        document.getElementById(selectId).value = "all";
+        document.getElementById(fromDateId).value = "";
+        document.getElementById(toDateId).value = "";
+
+        const rows = document.querySelectorAll(
+            `#${tableId} tbody tr`
+        );
+
+        rows.forEach((row) => {
+            row.hidden = false;
+        });
+
+        document.getElementById(countId).textContent =
+            `Showing ${rows.length} ${recordName}`;
+
+        document.getElementById("dashboard-message").textContent =
+            `${recordName.charAt(0).toUpperCase() + recordName.slice(1)} filters reset.`;
+
+    }
+
+    document
+        .getElementById("filter-transactions")
         .addEventListener("click", () => {
             applyFilter(
                 "transactions-table",
                 "transaction-status",
-                "transaction-count"
+                "transaction-date-from",
+                "transaction-date-to",
+                "transaction-count",
+                "transactions"
             );
         });
 
-    document.getElementById("filter-orders")
+    document
+        .getElementById("filter-orders")
         .addEventListener("click", () => {
             applyFilter(
                 "orders-table",
                 "order-status",
-                "order-count"
+                "order-date-from",
+                "order-date-to",
+                "order-count",
+                "orders"
+            );
+        });
+
+    document
+        .getElementById("reset-transactions")
+        .addEventListener("click", () => {
+            resetFilter(
+                "transactions-table",
+                "transaction-status",
+                "transaction-date-from",
+                "transaction-date-to",
+                "transaction-count",
+                "transactions"
+            );
+        });
+
+    document
+        .getElementById("reset-orders")
+        .addEventListener("click", () => {
+            resetFilter(
+                "orders-table",
+                "order-status",
+                "order-date-from",
+                "order-date-to",
+                "order-count",
+                "orders"
             );
         });
 </script>

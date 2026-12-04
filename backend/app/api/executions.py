@@ -1,23 +1,22 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
+from app.api.workflows import workflow_service
 from app.automation.browser_manager import BrowserManager
 from app.automation.navigation import BrowserNavigation
-from app.core.workflow_service import WorkflowService
+from app.core.auth_dependencies import get_current_user
+from app.core.parameter_validator import ParameterValidationError
 from app.execution.action_handlers import ActionHandlers
 from app.execution.execution_engine import ExecutionEngine
 from app.execution.execution_logger import ExecutionLogger
-from app.registry.workflow_registry import WorkflowRegistry
 from app.schemas.execution import ExecutionRecord
+from app.schemas.user import AuthenticatedUser
 from app.storage.execution_store import ExecutionStore
-
-from app.api.workflows import workflow_service
 
 
 router = APIRouter(
     prefix="/api/executions",
     tags=["Browser Execution"],
 )
-
 
 registry = workflow_service.registry
 permission_manager = workflow_service.permission_manager
@@ -45,18 +44,25 @@ execution_engine = ExecutionEngine(
 )
 async def execute_workflow(
     workflow_id: str,
+    current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> ExecutionRecord:
-
     try:
         workflow = workflow_service.get_workflow(
-            workflow_id
+            workflow_id,
+            current_user.user_id,
         )
 
         return await execution_engine.execute(workflow)
 
-    except LookupError as exc:
+    except LookupError:
         raise HTTPException(
             status_code=404,
+            detail="Workflow not found.",
+        ) from None
+
+    except ParameterValidationError as exc:
+        raise HTTPException(
+            status_code=422,
             detail=str(exc),
         ) from exc
 
@@ -73,8 +79,8 @@ async def execute_workflow(
 )
 def get_execution(
     execution_id: str,
+    current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> ExecutionRecord:
-
     record = execution_store.get(execution_id)
 
     if record is None:
@@ -82,6 +88,17 @@ def get_execution(
             status_code=404,
             detail="Execution record not found.",
         )
+
+    try:
+        workflow_service.get_workflow(
+            record.workflow_id,
+            current_user.user_id,
+        )
+    except LookupError:
+        raise HTTPException(
+            status_code=404,
+            detail="Execution record not found.",
+        ) from None
 
     return record
 
@@ -92,17 +109,17 @@ def get_execution(
 )
 def get_workflow_executions(
     workflow_id: str,
+    current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> list[ExecutionRecord]:
-
     try:
-        workflow_service.get_workflow(workflow_id)
-
-    except LookupError as exc:
+        workflow_service.get_workflow(
+            workflow_id,
+            current_user.user_id,
+        )
+    except LookupError:
         raise HTTPException(
             status_code=404,
-            detail=str(exc),
-        ) from exc
+            detail="Workflow not found.",
+        ) from None
 
-    return execution_store.list_by_workflow(
-        workflow_id
-    )
+    return execution_store.list_by_workflow(workflow_id)

@@ -1,14 +1,13 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from playwright.async_api import Page
-
 from app.automation.browser_manager import BrowserManager
 from app.automation.navigation import BrowserNavigation
+from app.core.parameter_validator import WorkflowParameterValidator
+from app.core.permission_manager import PermissionManager
 from app.execution.action_handlers import ActionHandlers
 from app.execution.execution_logger import ExecutionLogger
 from app.registry.workflow_registry import WorkflowRegistry
-from app.core.permission_manager import PermissionManager
 from app.schemas.execution import (
     ExecutionRecord,
     ExecutionStatus,
@@ -32,7 +31,7 @@ class ExecutionEngine:
         action_handlers: ActionHandlers,
         logger: ExecutionLogger,
         store: ExecutionStore,
-    ):
+    ) -> None:
         self.registry = registry
         self.permission_manager = permission_manager
         self.browser_manager = browser_manager
@@ -40,12 +39,12 @@ class ExecutionEngine:
         self.action_handlers = action_handlers
         self.logger = logger
         self.store = store
+        self.parameter_validator = WorkflowParameterValidator()
 
     async def execute(
         self,
         workflow: WorkflowRecord,
     ) -> ExecutionRecord:
-
         if workflow.status != WorkflowStatus.APPROVED:
             raise ValueError(
                 "Only approved workflows can be executed."
@@ -56,9 +55,14 @@ class ExecutionEngine:
                 "Workflow failed permission validation."
             )
 
-        # Validate every action before opening the browser.
         for step in workflow.steps:
             self.registry.get_action(step.action)
+
+        # Must run before execution record creation and reservation.
+        validated_parameters = self.parameter_validator.validate(
+            workflow.intent,
+            workflow.parameters,
+        )
 
         record = ExecutionRecord(
             execution_id=str(uuid4()),
@@ -74,11 +78,12 @@ class ExecutionEngine:
             "Workflow execution started.",
         )
 
-        self.store.save(record)
+        # Atomic reservation prevents concurrent or repeated execution.
+        # This remains outside the browser execution try block.
+        self.store.reserve(record)
 
         try:
             async with self.browser_manager.session() as page:
-
                 await self.navigation.open_dashboard(page)
 
                 self.logger.add(
@@ -89,10 +94,8 @@ class ExecutionEngine:
                 )
 
                 for step in workflow.steps:
-
                     action_name = step.action
 
-                    # Revalidate immediately before each action.
                     action_definition = self.registry.get_action(
                         action_name
                     )
@@ -107,7 +110,7 @@ class ExecutionEngine:
                     result = await self.action_handlers.execute(
                         action_name=action_name,
                         page=page,
-                        parameters=workflow.parameters,
+                        parameters=validated_parameters,
                     )
 
                     record.results.append(result)
@@ -119,7 +122,6 @@ class ExecutionEngine:
                         "Action completed successfully.",
                     )
 
-                    # Persist after every successful action.
                     self.store.save(record)
 
             record.status = ExecutionStatus.COMPLETED
@@ -132,7 +134,6 @@ class ExecutionEngine:
             )
 
         except Exception as exc:
-
             record.status = ExecutionStatus.FAILED
             record.error_message = str(exc)[:1000]
 
