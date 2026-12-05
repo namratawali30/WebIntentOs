@@ -1,4 +1,5 @@
 from datetime import date
+import re
 from typing import Any
 
 from app.schemas.intent import IntentParameters, IntentType
@@ -12,12 +13,14 @@ class WorkflowParameterValidator:
     """Validates intent-specific workflow parameters."""
 
     PAYMENT_STATUSES = {
+        "all",
         "failed",
         "successful",
         "pending",
     }
 
     ORDER_STATUSES = {
+        "all",
         "pending",
         "processing",
         "shipped",
@@ -35,7 +38,9 @@ class WorkflowParameterValidator:
     def _as_parameters(parameters: Any) -> IntentParameters:
         try:
             if isinstance(parameters, IntentParameters):
-                return parameters
+                return IntentParameters.model_validate(
+                    parameters.model_dump()
+                )
 
             if hasattr(parameters, "model_dump"):
                 return IntentParameters.model_validate(
@@ -79,6 +84,22 @@ class WorkflowParameterValidator:
 
         return params
 
+    def normalize_parameters(
+        self,
+        intent: IntentType,
+        parameters: Any,
+    ) -> dict[str, Any]:
+        """Validate parameters and normalize date values into ISO strings."""
+        params = self.validate(intent, parameters)
+        normalized = params.model_dump()
+
+        for key in ("date_from", "date_to"):
+            value = normalized.get(key)
+            if isinstance(value, date):
+                normalized[key] = value.isoformat()
+
+        return normalized
+
     @staticmethod
     def _validate_dates(params: IntentParameters) -> None:
         if (params.date_from is None) != (params.date_to is None):
@@ -105,6 +126,32 @@ class WorkflowParameterValidator:
                 "Year must be between 2000 and 2100."
             )
 
+        if (
+            params.date_from is not None
+            and params.date_to is not None
+            and params.month is not None
+            and (
+                params.date_from.month != params.month
+                or params.date_to.month != params.month
+            )
+        ):
+            raise ParameterValidationError(
+                "The date range does not match the specified month."
+            )
+
+        if (
+            params.date_from is not None
+            and params.date_to is not None
+            and params.year is not None
+            and (
+                params.date_from.year != params.year
+                or params.date_to.year != params.year
+            )
+        ):
+            raise ParameterValidationError(
+                "The date range does not match the specified year."
+            )
+
     def _validate_payment(self, params: IntentParameters) -> None:
         if params.order_status is not None:
             raise ParameterValidationError(
@@ -128,7 +175,47 @@ class WorkflowParameterValidator:
                 f"Allowed values: {', '.join(sorted(self.PAYMENT_STATUSES))}."
             )
 
-        if params.report_type is not None and params.report_type != "payment_summary":
+        if (
+            params.transaction_id is not None
+            and not re.fullmatch(r"TXN\d{3,10}", params.transaction_id)
+        ):
+            raise ParameterValidationError(
+                "Transaction ID must follow the TXN#### format."
+            )
+
+        if (
+            params.payment_id is not None
+            and not re.fullmatch(r"pay_[A-Za-z0-9]{6,40}", params.payment_id)
+        ):
+            raise ParameterValidationError(
+                "Payment ID must follow the pay_* format."
+            )
+
+        if (
+            params.refund_id is not None
+            and not re.fullmatch(r"rfnd_[A-Za-z0-9]{6,40}", params.refund_id)
+        ):
+            raise ParameterValidationError(
+                "Refund ID must follow the rfnd_* format."
+            )
+
+        if (
+            params.order_id is not None
+            and not re.fullmatch(r"order_[A-Za-z0-9]{6,40}", params.order_id)
+        ):
+            raise ParameterValidationError(
+                "Order ID must follow the order_* format."
+            )
+
+        if params.review_note is not None and params.transaction_id is None:
+            raise ParameterValidationError(
+                "A transaction_id is required when supplying a review_note."
+            )
+
+        if (
+            params.report_type is not None
+            and params.report_type != "payment_summary"
+        ):
             raise ParameterValidationError(
                 "Unsupported payment report type."
             )
@@ -142,6 +229,11 @@ class WorkflowParameterValidator:
         if params.status is not None:
             raise ParameterValidationError(
                 "Use order_status for order management workflows."
+            )
+
+        if params.transaction_id is not None or params.review_note is not None:
+            raise ParameterValidationError(
+                "Transaction review parameters cannot be used for order management."
             )
 
         if (
@@ -167,6 +259,15 @@ class WorkflowParameterValidator:
         if params.order_status is not None:
             raise ParameterValidationError(
                 "Order status filters cannot be used for operational reports."
+            )
+
+        if (
+            params.customer is not None
+            or params.transaction_id is not None
+            or params.review_note is not None
+        ):
+            raise ParameterValidationError(
+                "Entity-specific filters cannot be used for operational reports."
             )
 
         if (

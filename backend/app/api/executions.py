@@ -1,14 +1,17 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.api.workflows import workflow_service
+from app.api import integrations as integrations_api
+from app.api import workflows as workflows_api
 from app.automation.browser_manager import BrowserManager
 from app.automation.navigation import BrowserNavigation
 from app.core.auth_dependencies import get_current_user
 from app.core.parameter_validator import ParameterValidationError
+from app.core.rate_limiter import enforce_rate_limit
 from app.execution.action_handlers import ActionHandlers
 from app.execution.execution_engine import ExecutionEngine
 from app.execution.execution_logger import ExecutionLogger
 from app.schemas.execution import ExecutionRecord
+from app.schemas.governance import ReconciliationRecord, ReconciliationStatus
 from app.schemas.user import AuthenticatedUser
 from app.storage.execution_store import ExecutionStore
 
@@ -18,8 +21,8 @@ router = APIRouter(
     tags=["Browser Execution"],
 )
 
-registry = workflow_service.registry
-permission_manager = workflow_service.permission_manager
+registry = workflows_api.workflow_service.registry
+permission_manager = workflows_api.workflow_service.permission_manager
 
 browser_manager = BrowserManager()
 navigation = BrowserNavigation()
@@ -35,7 +38,46 @@ execution_engine = ExecutionEngine(
     action_handlers=action_handlers,
     logger=execution_logger,
     store=execution_store,
+    platform_store=integrations_api.platform_store,
+    vault_service=integrations_api.vault_service,
+    workflow_store=workflows_api.store,
 )
+
+
+@router.get(
+    "/reconciliations",
+    response_model=list[ReconciliationRecord],
+)
+def list_reconciliations(
+    status: ReconciliationStatus | None = Query(default=None),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+) -> list[ReconciliationRecord]:
+    p_store = execution_engine.platform_store or integrations_api.platform_store
+    return p_store.list_reconciliations_by_owner(current_user.user_id, status=status)
+
+
+@router.post(
+    "/reconciliations/{reconciliation_id}/reconcile",
+    response_model=ReconciliationRecord,
+)
+def reconcile_execution(
+    reconciliation_id: str,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+) -> ReconciliationRecord:
+    service = execution_engine.reconciliation_service
+    if service is None:
+        raise HTTPException(status_code=500, detail="Reconciliation service is unavailable.")
+    try:
+        return service.reconcile_with_provider(
+            reconciliation_id=reconciliation_id,
+            owner_id=current_user.user_id,
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 @router.post(
@@ -46,8 +88,13 @@ async def execute_workflow(
     workflow_id: str,
     current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> ExecutionRecord:
+    enforce_rate_limit(
+        f"executions:{current_user.user_id}",
+        "EXECUTION_RATE_LIMIT",
+        default_limit=20,
+    )
     try:
-        workflow = workflow_service.get_workflow(
+        workflow = workflows_api.workflow_service.get_workflow(
             workflow_id,
             current_user.user_id,
         )
@@ -59,6 +106,12 @@ async def execute_workflow(
             status_code=404,
             detail="Workflow not found.",
         ) from None
+
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail=str(exc),
+        ) from exc
 
     except ParameterValidationError as exc:
         raise HTTPException(
@@ -90,7 +143,7 @@ def get_execution(
         )
 
     try:
-        workflow_service.get_workflow(
+        workflows_api.workflow_service.get_workflow(
             record.workflow_id,
             current_user.user_id,
         )
@@ -112,7 +165,7 @@ def get_workflow_executions(
     current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> list[ExecutionRecord]:
     try:
-        workflow_service.get_workflow(
+        workflows_api.workflow_service.get_workflow(
             workflow_id,
             current_user.user_id,
         )

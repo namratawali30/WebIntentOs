@@ -1,16 +1,24 @@
-
+from contextlib import closing
+from datetime import datetime, timezone
 import logging
 import sqlite3
 from pathlib import Path
 
-from app.schemas.execution import ExecutionRecord
+from pydantic import ValidationError
 
+from app.schemas.workflow import WorkflowRecord
 
 logger = logging.getLogger(__name__)
 
 
-class ExecutionStore:
-    """Persists browser executions with atomic duplicate protection."""
+def _to_utc_iso(value: datetime) -> str:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc).isoformat()
+    return value.astimezone(timezone.utc).isoformat()
+
+
+class WorkflowStore:
+    """Persists workflow definitions and ownership in SQLite."""
 
     def __init__(self, database_path: str | None = None) -> None:
         if database_path is None:
@@ -18,7 +26,7 @@ class ExecutionStore:
             data_directory = backend_directory / "data"
             data_directory.mkdir(parents=True, exist_ok=True)
 
-            database_path = str(data_directory / "executions.db")
+            database_path = str(data_directory / "workflows.db")
 
         self.database_path = database_path
         self._initialize_database()
@@ -30,154 +38,169 @@ class ExecutionStore:
         )
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA busy_timeout = 30000")
+        connection.execute("PRAGMA foreign_keys = ON")
         return connection
 
     def _initialize_database(self) -> None:
-        with self._get_connection() as connection:
-            connection.execute(
-                """
-                CREATE TABLE IF NOT EXISTS executions (
-                    execution_id TEXT PRIMARY KEY,
-                    workflow_id TEXT NOT NULL,
-                    status TEXT NOT NULL,
-                    started_at TEXT NOT NULL,
-                    record_data TEXT NOT NULL
+        with closing(self._get_connection()) as connection:
+            with connection:
+                connection.execute("PRAGMA journal_mode = WAL")
+                connection.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS workflows (
+                        workflow_id TEXT PRIMARY KEY,
+                        status TEXT NOT NULL,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL,
+                        workflow_data TEXT NOT NULL,
+                        owner_id TEXT
+                    )
+                    """
                 )
-                """
-            )
 
-            connection.execute(
-                """
-                CREATE INDEX IF NOT EXISTS
-                idx_executions_workflow_id
-                ON executions(workflow_id)
-                """
-            )
+                columns = {
+                    row["name"]
+                    for row in connection.execute(
+                        "PRAGMA table_info(workflows)"
+                    ).fetchall()
+                }
+                if "owner_id" not in columns:
+                    connection.execute(
+                        "ALTER TABLE workflows ADD COLUMN owner_id TEXT"
+                    )
 
-            connection.commit()
+                connection.execute(
+                    """
+                    CREATE INDEX IF NOT EXISTS
+                    idx_workflows_owner_created
+                    ON workflows(owner_id, created_at DESC)
+                    """
+                )
+                connection.execute(
+                    """
+                    CREATE INDEX IF NOT EXISTS
+                    idx_workflows_status
+                    ON workflows(status)
+                    """
+                )
 
-    def reserve(self, record: ExecutionRecord) -> None:
-        """
-        Atomically reserve a workflow for its first execution.
+    def save(self, workflow: WorkflowRecord) -> None:
+        """Insert or update a workflow record inside a transaction."""
+        payload_json = workflow.model_dump_json()
+        with closing(self._get_connection()) as connection:
+            with connection:
+                connection.execute(
+                    """
+                    INSERT INTO workflows (
+                        workflow_id,
+                        status,
+                        created_at,
+                        updated_at,
+                        workflow_data,
+                        owner_id
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(workflow_id)
+                    DO UPDATE SET
+                        status = excluded.status,
+                        updated_at = excluded.updated_at,
+                        workflow_data = excluded.workflow_data,
+                        owner_id = excluded.owner_id
+                    """,
+                    (
+                        workflow.workflow_id,
+                        workflow.status.value,
+                        _to_utc_iso(workflow.created_at),
+                        _to_utc_iso(workflow.updated_at),
+                        payload_json,
+                        workflow.owner_id,
+                    ),
+                )
 
-        Only one execution record is permitted per workflow.
-        Existing running, completed, or failed records all block
-        another attempt.
-        """
-        connection = self._get_connection()
-
+    @staticmethod
+    def _deserialize(raw_json: str) -> WorkflowRecord:
         try:
-            # Acquire SQLite's write lock before checking for an
-            # existing execution. Other writers must wait.
-            connection.execute("BEGIN IMMEDIATE")
+            return WorkflowRecord.model_validate_json(raw_json)
+        except ValidationError as exc:
+            logger.error("Corrupted workflow JSON encountered in SQLite.")
+            raise ValueError(
+                "Stored workflow record failed integrity validation."
+            ) from exc
 
-            existing = connection.execute(
-                """
-                SELECT execution_id, status
-                FROM executions
-                WHERE workflow_id = ?
-                LIMIT 1
-                """,
-                (record.workflow_id,),
-            ).fetchone()
-
-            if existing is not None:
-                raise ValueError(
-                    "This workflow already has an execution record. "
-                    f"Current execution status: {existing['status']}. "
-                    "Duplicate execution and automatic retries are blocked."
-                )
-
-            connection.execute(
-                """
-                INSERT INTO executions (
-                    execution_id,
-                    workflow_id,
-                    status,
-                    started_at,
-                    record_data
-                )
-                VALUES (?, ?, ?, ?, ?)
-                """,
-                (
-                    record.execution_id,
-                    record.workflow_id,
-                    record.status.value,
-                    record.started_at.isoformat(),
-                    record.model_dump_json(),
-                ),
-            )
-
-            connection.commit()
-
-        except Exception:
-            connection.rollback()
-            raise
-
-        finally:
-            connection.close()
-
-    def save(self, record: ExecutionRecord) -> None:
-        """Update an already reserved execution record."""
-        with self._get_connection() as connection:
-            cursor = connection.execute(
-                """
-                UPDATE executions
-                SET status = ?,
-                    record_data = ?
-                WHERE execution_id = ?
-                """,
-                (
-                    record.status.value,
-                    record.model_dump_json(),
-                    record.execution_id,
-                ),
-            )
-
-            if cursor.rowcount != 1:
-                raise LookupError(
-                    "Execution record was not reserved before saving."
-                )
-
-            connection.commit()
-
-    def get(
+    def get_owned(
         self,
-        execution_id: str,
-    ) -> ExecutionRecord | None:
-        with self._get_connection() as connection:
+        workflow_id: str,
+        owner_id: str,
+    ) -> WorkflowRecord | None:
+        """Retrieve a workflow only if it belongs to the specified owner."""
+        if not owner_id:
+            return None
+
+        with closing(self._get_connection()) as connection:
             row = connection.execute(
                 """
-                SELECT record_data
-                FROM executions
-                WHERE execution_id = ?
+                SELECT workflow_data
+                FROM workflows
+                WHERE workflow_id = ?
+                  AND owner_id = ?
+                  AND owner_id IS NOT NULL
                 """,
-                (execution_id,),
+                (workflow_id, owner_id),
             ).fetchone()
 
         if row is None:
             return None
 
-        return ExecutionRecord.model_validate_json(
-            row["record_data"]
-        )
+        return self._deserialize(row["workflow_data"])
 
-    def list_by_workflow(
+    def get_for_actor(
         self,
         workflow_id: str,
-    ) -> list[ExecutionRecord]:
-        with self._get_connection() as connection:
-            rows = connection.execute(
+        actor_id: str,
+    ) -> WorkflowRecord | None:
+        """Retrieve a workflow for its owner or an explicitly authorized co-approver."""
+        if not actor_id or not workflow_id:
+            return None
+
+        with closing(self._get_connection()) as connection:
+            row = connection.execute(
                 """
-                SELECT record_data
-                FROM executions
+                SELECT workflow_data
+                FROM workflows
                 WHERE workflow_id = ?
-                ORDER BY started_at DESC
+                  AND owner_id IS NOT NULL
                 """,
                 (workflow_id,),
+            ).fetchone()
+
+        if row is None:
+            return None
+
+        record = self._deserialize(row["workflow_data"])
+        if record.owner_id == actor_id or actor_id in record.authorized_approver_ids:
+            return record
+        return None
+
+    def list_by_owner(
+        self,
+        owner_id: str,
+        limit: int = 50,
+    ) -> list[WorkflowRecord]:
+        """List workflows owned by the specified user, newest first."""
+        if not owner_id:
+            return []
+
+        with closing(self._get_connection()) as connection:
+            rows = connection.execute(
+                """
+                SELECT workflow_data
+                FROM workflows
+                WHERE owner_id = ?
+                  AND owner_id IS NOT NULL
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                (owner_id, limit),
             ).fetchall()
 
-        return [
-            ExecutionRecord.model_validate_json(row["record_data"])
-            for row in rows
-        ]
+        return [self._deserialize(row["workflow_data"]) for row in rows]

@@ -33,8 +33,12 @@ def get_current_user(
     try:
         payload = decode_access_token(credentials.credentials)
         user_id = payload.get("sub")
+        jti = payload.get("jti")
 
         if not isinstance(user_id, str) or not user_id:
+            raise unauthorized
+
+        if not isinstance(jti, str) or not jti or user_store.is_token_revoked(jti):
             raise unauthorized
 
         user = user_store.get_by_id(user_id)

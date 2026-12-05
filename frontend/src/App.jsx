@@ -1,11 +1,16 @@
-
 import { useCallback, useEffect, useState } from "react";
 
 import Sidebar from "./components/Sidebar";
+import AuthView from "./components/AuthView";
 import IntentInput from "./components/IntentInput";
 import SuggestedWorkflows from "./components/SuggestedWorkflows";
+import ClarificationCard from "./components/ClarificationCard";
 import WorkflowReview from "./components/WorkflowReview";
 import WorkflowHistory from "./components/WorkflowHistory";
+import TemplatesView from "./components/TemplatesView";
+import AnalyticsView from "./components/AnalyticsView";
+import IntegrationsView from "./components/IntegrationsView";
+import GovernanceView from "./components/GovernanceView";
 
 import {
   Clock3,
@@ -14,6 +19,15 @@ import {
 } from "lucide-react";
 
 import {
+  registerUser,
+  loginUser,
+  logoutUser,
+  getCurrentUser,
+  getAuthToken,
+  clearAuthToken,
+  setUnauthorizedHandler,
+  formatApiError,
+  extractClarification,
   createWorkflowPreview,
   approveWorkflow,
   rejectWorkflow,
@@ -21,64 +35,222 @@ import {
   getWorkflow,
   getWorkflowHistory,
   getWorkflowExecutions,
+  createTemplate,
+  listTemplates,
+  instantiateTemplate,
+  getAnalyticsSummary,
+  listMerchantAccounts,
+  planDynamicWorkflow,
+  createWorkflowFromPlan,
+  authorizeWorkflowApprover,
 } from "./services/api";
 
 import "./App.css";
 
-function getErrorMessage(error) {
-  const detail = error.response?.data?.detail;
-
-  if (typeof detail === "string") {
-    return detail;
-  }
-
-  if (Array.isArray(detail)) {
-    return detail
-      .map((item) => item.msg || "Invalid request")
-      .join(", ");
-  }
-
-  return (
-    error.response?.data?.message ||
-    error.message ||
-    "An unexpected error occurred."
-  );
-}
-
 function App() {
+  const [user, setUser] = useState(null);
+  const [authChecking, setAuthChecking] = useState(true);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const [authNotice, setAuthNotice] = useState("");
+
+  const [activeView, setActiveView] = useState("overview");
   const [prompt, setPrompt] = useState("");
 
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [executing, setExecuting] = useState(false);
 
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const [clarification, setClarification] = useState(null);
 
   const [workflow, setWorkflow] = useState(null);
   const [workflows, setWorkflows] = useState([]);
-
   const [execution, setExecution] = useState(null);
+  const [liveExecution, setLiveExecution] = useState(null);
   const [historyLoading, setHistoryLoading] = useState(false);
 
-  const refreshHistory = useCallback(async () => {
+  const [templates, setTemplates] = useState([]);
+  const [templatesLoading, setTemplatesLoading] = useState(false);
+
+  const [analytics, setAnalytics] = useState(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+
+  const [merchants, setMerchants] = useState([]);
+  const [selectedMerchantId, setSelectedMerchantId] = useState("");
+  const [dynamicPlan, setDynamicPlan] = useState(null);
+
+  const resetWorkspaceState = useCallback(() => {
+    setActiveView("overview");
+    setPrompt("");
+    setWorkflow(null);
+    setWorkflows([]);
+    setExecution(null);
+    setLiveExecution(null);
+    setClarification(null);
+    setTemplates([]);
+    setAnalytics(null);
+    setMerchants([]);
+    setSelectedMerchantId("");
+    setDynamicPlan(null);
+    setError("");
+    setSuccessMessage("");
+    setLoading(false);
+    setBusy(false);
+    setExecuting(false);
+  }, []);
+
+  const refreshWorkspaceData = useCallback(async () => {
     setHistoryLoading(true);
+    setTemplatesLoading(true);
+    setAnalyticsLoading(true);
 
     try {
-      const data = await getWorkflowHistory(50);
-      setWorkflows(Array.isArray(data) ? data : []);
+      const [historyData, templateData, analyticsData, merchantData] = await Promise.all([
+        getWorkflowHistory(50),
+        listTemplates(),
+        getAnalyticsSummary(),
+        listMerchantAccounts(),
+      ]);
+      setWorkflows(Array.isArray(historyData) ? historyData : []);
+      setTemplates(Array.isArray(templateData) ? templateData : []);
+      setAnalytics(analyticsData || null);
+      setMerchants(Array.isArray(merchantData) ? merchantData : []);
     } catch (err) {
-      setError(getErrorMessage(err));
+      setError(formatApiError(err));
     } finally {
       setHistoryLoading(false);
+      setTemplatesLoading(false);
+      setAnalyticsLoading(false);
+    }
+  }, []);
+
+  const refreshAnalyticsOnly = useCallback(async () => {
+    setAnalyticsLoading(true);
+    try {
+      const data = await getAnalyticsSummary();
+      setAnalytics(data);
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setAnalyticsLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    refreshHistory();
-  }, [refreshHistory]);
+    setUnauthorizedHandler(() => {
+      setUser(null);
+      resetWorkspaceState();
+      setAuthError("");
+      setAuthNotice("Your session expired. Please sign in again.");
+    });
 
-  const handleIntentSubmit = async () => {
-    const cleanPrompt = prompt.trim();
+    return () => {
+      setUnauthorizedHandler(null);
+    };
+  }, [resetWorkspaceState]);
+
+  useEffect(() => {
+    let active = true;
+
+    const verifySession = async () => {
+      const token = getAuthToken();
+      if (!token) {
+        if (active) {
+          setAuthChecking(false);
+        }
+        return;
+      }
+
+      try {
+        const currentUser = await getCurrentUser();
+        const [historyData, templateData, analyticsData, merchantData] = await Promise.all([
+          getWorkflowHistory(50),
+          listTemplates(),
+          getAnalyticsSummary(),
+          listMerchantAccounts(),
+        ]);
+        if (active) {
+          setUser(currentUser);
+          setWorkflows(Array.isArray(historyData) ? historyData : []);
+          setTemplates(Array.isArray(templateData) ? templateData : []);
+          setAnalytics(analyticsData || null);
+          setMerchants(Array.isArray(merchantData) ? merchantData : []);
+        }
+      } catch {
+        clearAuthToken();
+        if (active) {
+          setUser(null);
+        }
+      } finally {
+        if (active) {
+          setAuthChecking(false);
+        }
+      }
+    };
+
+    verifySession();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleLogin = async (email, password) => {
+    setAuthBusy(true);
+    setAuthError("");
+    setAuthNotice("");
+
+    try {
+      await loginUser(email, password);
+      const currentUser = await getCurrentUser();
+      resetWorkspaceState();
+      setUser(currentUser);
+      await refreshWorkspaceData();
+    } catch (err) {
+      clearAuthToken();
+      setAuthError(formatApiError(err));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleRegister = async (email, password) => {
+    setAuthBusy(true);
+    setAuthError("");
+    setAuthNotice("");
+
+    try {
+      await registerUser(email, password);
+      await loginUser(email, password);
+      const currentUser = await getCurrentUser();
+      resetWorkspaceState();
+      setUser(currentUser);
+      await refreshWorkspaceData();
+    } catch (err) {
+      clearAuthToken();
+      setAuthError(formatApiError(err));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    setAuthBusy(true);
+    try {
+      await logoutUser();
+    } finally {
+      setUser(null);
+      resetWorkspaceState();
+      setAuthError("");
+      setAuthNotice("You have been signed out.");
+      setAuthBusy(false);
+    }
+  };
+
+  const submitPrompt = async (targetPrompt) => {
+    const cleanPrompt = targetPrompt.trim();
 
     if (cleanPrompt.length < 5) {
       setError("Enter an objective containing at least 5 characters.");
@@ -88,235 +260,275 @@ function App() {
     setLoading(true);
     setError("");
     setSuccessMessage("");
+    setClarification(null);
     setWorkflow(null);
     setExecution(null);
+    setDynamicPlan(null);
 
     try {
-      const data = await createWorkflowPreview(cleanPrompt);
-
-      setWorkflow(data);
-
-      await refreshHistory();
-
-      setSuccessMessage(
-        "Workflow preview created. Review its actions before approval."
-      );
+      if (selectedMerchantId) {
+        const [planned, created] = await Promise.all([
+          planDynamicWorkflow({
+            prompt: cleanPrompt,
+            merchant_account_id: selectedMerchantId,
+          }),
+          createWorkflowFromPlan({
+            prompt: cleanPrompt,
+            merchant_account_id: selectedMerchantId,
+          }),
+        ]);
+        setDynamicPlan(planned);
+        setWorkflow(created);
+        await refreshWorkspaceData();
+        setSuccessMessage(
+          "Dynamic merchant workflow planned and payload-hashed. Review before approving."
+        );
+      } else {
+        const data = await createWorkflowPreview(cleanPrompt);
+        setWorkflow(data);
+        await refreshWorkspaceData();
+        setSuccessMessage(
+          "Workflow plan generated. Review the explanation, parameters, and risk policy before approving."
+        );
+      }
     } catch (err) {
-      setError(getErrorMessage(err));
+      const clarificationPayload = extractClarification(err);
+      if (clarificationPayload) {
+        setClarification(clarificationPayload);
+      } else {
+        setError(formatApiError(err));
+      }
     } finally {
       setLoading(false);
     }
   };
 
+  const handleIntentSubmit = async () => {
+    await submitPrompt(prompt);
+  };
+
+  const handleClarificationResolve = async (updatedPrompt) => {
+    setPrompt(updatedPrompt);
+    await submitPrompt(updatedPrompt);
+  };
+
   const handlePromptSelect = (selectedPrompt) => {
     setPrompt(selectedPrompt);
+    setClarification(null);
     setWorkflow(null);
     setExecution(null);
     setError("");
     setSuccessMessage("");
   };
 
-  const handleApprove = async () => {
-    if (!workflow?.workflow_id) return;
+  const handleApprove = async (decision = {}) => {
+    if (!workflow?.workflow_id || busy) return;
 
     setBusy(true);
     setError("");
     setSuccessMessage("");
 
     try {
-      const updatedWorkflow = await approveWorkflow(
-        workflow.workflow_id
-      );
-
+      const updatedWorkflow = await approveWorkflow(workflow.workflow_id, decision);
       setWorkflow(updatedWorkflow);
-
-      setSuccessMessage(
-        "Workflow approved. You can now execute it."
-      );
-
-      await refreshHistory();
+      setSuccessMessage("Workflow approved and payload hash locked. Confirm execution when ready.");
+      await refreshWorkspaceData();
     } catch (err) {
-      setError(getErrorMessage(err));
+      setError(formatApiError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAuthorizeApprover = async (workflowId, approverEmail) => {
+    if (busy) return false;
+    setBusy(true);
+    setError("");
+    setSuccessMessage("");
+    try {
+      const updated = await authorizeWorkflowApprover(workflowId, approverEmail);
+      setWorkflow(updated);
+      setSuccessMessage(`Authorized ${approverEmail} as dual-control co-approver.`);
+      return true;
+    } catch (err) {
+      setError(formatApiError(err));
+      return false;
     } finally {
       setBusy(false);
     }
   };
 
   const handleReject = async (reason) => {
-    if (!workflow?.workflow_id) return;
+    if (!workflow?.workflow_id || busy) return;
 
     setBusy(true);
     setError("");
     setSuccessMessage("");
 
     try {
-      const updatedWorkflow = await rejectWorkflow(
-        workflow.workflow_id,
-        reason
-      );
-
+      const updatedWorkflow = await rejectWorkflow(workflow.workflow_id, reason);
       setWorkflow(updatedWorkflow);
       setExecution(null);
-
       setSuccessMessage("Workflow rejected successfully.");
-
-      await refreshHistory();
+      await refreshWorkspaceData();
     } catch (err) {
-      setError(getErrorMessage(err));
+      setError(formatApiError(err));
     } finally {
       setBusy(false);
     }
   };
 
   const handleExecute = async () => {
-    if (!workflow?.workflow_id) return;
+    if (
+      !workflow?.workflow_id ||
+      busy ||
+      executing ||
+      workflow.status !== "approved" ||
+      execution
+    ) {
+      return;
+    }
 
     setBusy(true);
+    setExecuting(true);
+    setLiveExecution(null);
     setError("");
     setSuccessMessage("");
-    setExecution(null);
+
+    const poller = window.setInterval(async () => {
+      try {
+        const records = await getWorkflowExecutions(workflow.workflow_id);
+        if (Array.isArray(records) && records.length > 0) {
+          setLiveExecution(records[0]);
+        }
+      } catch {
+        // Ignore transient poll errors while execution is in progress.
+      }
+    }, 350);
 
     try {
-      const result = await executeWorkflow(
-        workflow.workflow_id
-      );
-
+      const result = await executeWorkflow(workflow.workflow_id);
       setExecution(result);
 
       if (result.status === "completed") {
         setSuccessMessage(
-          "Workflow execution completed successfully."
+          "Workflow execution and state verification completed successfully."
         );
       } else {
         setError(
           result.error_message ||
-          "Workflow execution failed. Review the execution logs."
+            "Workflow execution failed. Review the execution evidence and logs."
         );
       }
 
-      await refreshHistory();
+      const refreshedWorkflow = await getWorkflow(workflow.workflow_id);
+      setWorkflow(refreshedWorkflow);
+      await refreshWorkspaceData();
     } catch (err) {
-      setError(getErrorMessage(err));
+      setError(formatApiError(err));
+      try {
+        const records = await getWorkflowExecutions(workflow.workflow_id);
+        if (records.length > 0) {
+          setExecution(records[0]);
+        }
+      } catch {
+        // Ignore secondary refresh error.
+      }
     } finally {
+      window.clearInterval(poller);
+      setLiveExecution(null);
+      setExecuting(false);
       setBusy(false);
     }
   };
 
   const handleHistorySelect = async (workflowId) => {
+    if (busy) return;
+
     setBusy(true);
     setError("");
     setSuccessMessage("");
+    setClarification(null);
     setExecution(null);
 
     try {
       const selectedWorkflow = await getWorkflow(workflowId);
-
       setWorkflow(selectedWorkflow);
 
       const records = await getWorkflowExecutions(workflowId);
-
       if (records.length > 0) {
         setExecution(records[0]);
       }
+
+      setActiveView("overview");
     } catch (err) {
-      setError(getErrorMessage(err));
+      setError(formatApiError(err));
     } finally {
       setBusy(false);
     }
   };
-  function applyFilter(
-    tableId,
-    selectId,
-    fromDateId,
-    toDateId,
-    countId,
-    recordName
-) {
-    const selectedStatus = document.getElementById(selectId).value;
-    const fromDate = document.getElementById(fromDateId).value;
-    const toDate = document.getElementById(toDateId).value;
 
-    const message = document.getElementById("dashboard-message");
-
-    if (Boolean(fromDate) !== Boolean(toDate)) {
-        message.textContent =
-            "Please provide both a start date and an end date.";
-        return;
+  const handleSaveTemplate = async (workflowId, name) => {
+    setBusy(true);
+    setError("");
+    setSuccessMessage("");
+    try {
+      await createTemplate(workflowId, name);
+      await refreshWorkspaceData();
+      setSuccessMessage(`Saved reusable template "${name}".`);
+      return true;
+    } catch (err) {
+      setError(formatApiError(err));
+      return false;
+    } finally {
+      setBusy(false);
     }
+  };
 
-    if (fromDate && toDate && fromDate > toDate) {
-        message.textContent =
-            "Start date cannot be later than end date.";
-        return;
+  const handleInstantiateTemplate = async (templateId, overrides) => {
+    setBusy(true);
+    setError("");
+    setSuccessMessage("");
+    setClarification(null);
+    try {
+      const created = await instantiateTemplate(templateId, overrides);
+      setWorkflow(created);
+      setExecution(null);
+      setActiveView("overview");
+      await refreshWorkspaceData();
+      setSuccessMessage(
+        "Workflow instantiated from template. Review and approve before execution."
+      );
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setBusy(false);
     }
+  };
 
-    const rows = document.querySelectorAll(
-        `#${tableId} tbody tr`
+  if (authChecking) {
+    return (
+      <div className="auth-shell">
+        <div className="auth-card auth-loading">
+          <p className="muted-text">Verifying session...</p>
+        </div>
+      </div>
     );
+  }
 
-    let visibleCount = 0;
+  if (!user) {
+    return (
+      <AuthView
+        onLogin={handleLogin}
+        onRegister={handleRegister}
+        busy={authBusy}
+        error={authError}
+        notice={authNotice}
+      />
+    );
+  }
 
-    rows.forEach((row) => {
-        const rowStatus = row.dataset.status;
-        const rowDate = row.dataset.date;
-
-        const matchesStatus =
-            selectedStatus === "all" ||
-            rowStatus === selectedStatus;
-
-        const matchesStartDate =
-            !fromDate || rowDate >= fromDate;
-
-        const matchesEndDate =
-            !toDate || rowDate <= toDate;
-
-        const matches =
-            matchesStatus &&
-            matchesStartDate &&
-            matchesEndDate;
-
-        row.hidden = !matches;
-
-        if (matches) {
-            visibleCount += 1;
-        }
-    });
-
-    document.getElementById(countId).textContent =
-        `Showing ${visibleCount} ${recordName}`;
-
-    message.textContent =
-        `Filter applied: ${selectedStatus}, ` +
-        `${fromDate || "any date"} to ${toDate || "any date"}`;
-}
-
-document
-    .getElementById("filter-transactions")
-    .addEventListener("click", () => {
-        applyFilter(
-            "transactions-table",
-            "transaction-status",
-            "transaction-date-from",
-            "transaction-date-to",
-            "transaction-count",
-            "transactions"
-        );
-    });
-
-document
-    .getElementById("filter-orders")
-    .addEventListener("click", () => {
-        applyFilter(
-            "orders-table",
-            "order-status",
-            "order-date-from",
-            "order-date-to",
-            "order-count",
-            "orders"
-        );
-    });
-
-  const executedCount = workflows.filter((item) =>
+  const approvedCount = workflows.filter((item) =>
     item.status === "approved"
   ).length;
 
@@ -326,12 +538,28 @@ document
 
   return (
     <div className="app-layout">
-      <Sidebar />
+      <Sidebar
+        user={user}
+        onLogout={handleLogout}
+        busy={authBusy || busy}
+        activeView={activeView}
+        onSelectView={setActiveView}
+      />
 
       <main className="main-content" id="overview">
         <header className="topbar">
           <span className="breadcrumb">
-            Workspace / Workflow management
+            Workspace / {activeView === "overview"
+              ? "Workflow builder"
+              : activeView === "integrations"
+                ? "Integrations & Razorpay"
+                : activeView === "governance"
+                  ? "Governance & Audit"
+                  : activeView === "templates"
+                    ? "Workflow templates"
+                    : activeView === "analytics"
+                      ? "Operational analytics"
+                      : "Execution history"}
           </span>
 
           <div className="topbar-status">
@@ -341,26 +569,6 @@ document
         </header>
 
         <section className="dashboard-content">
-          <div className="welcome-section">
-            <span className="eyebrow">
-              INTELLIGENT WORKFLOW EXECUTION
-            </span>
-
-            <h1>Good afternoon.</h1>
-
-            <p>
-              Turn operational objectives into structured,
-              controlled workflows.
-            </p>
-          </div>
-
-          <IntentInput
-            prompt={prompt}
-            setPrompt={setPrompt}
-            onSubmit={handleIntentSubmit}
-            loading={loading}
-          />
-
           {error && (
             <div className="error-message" role="alert">
               {error}
@@ -373,76 +581,157 @@ document
             </div>
           )}
 
-          <SuggestedWorkflows
-            onSelect={handlePromptSelect}
-          />
+          {activeView === "overview" && (
+            <>
+              <div className="welcome-section">
+                <span className="eyebrow">
+                  EXPLAINABLE WORKFLOW AUTOMATION
+                </span>
 
-          {workflow && (
-            <WorkflowReview
-              workflow={workflow}
-              onApprove={handleApprove}
-              onReject={handleReject}
-              onExecute={handleExecute}
-              busy={busy}
-              execution={execution}
+                <h1>Operations workspace</h1>
+
+                <p>
+                  Convert natural-language instructions into verified, permission-aware, evidence-backed browser workflows.
+                </p>
+              </div>
+
+              <IntentInput
+                prompt={prompt}
+                setPrompt={setPrompt}
+                onSubmit={handleIntentSubmit}
+                loading={loading}
+                merchants={merchants}
+                selectedMerchantId={selectedMerchantId}
+                onSelectMerchant={setSelectedMerchantId}
+              />
+
+              {clarification && (
+                <ClarificationCard
+                  clarification={clarification}
+                  onResolve={handleClarificationResolve}
+                  loading={loading}
+                />
+              )}
+
+              <SuggestedWorkflows onSelect={handlePromptSelect} />
+
+              {workflow && (
+                <WorkflowReview
+                  key={workflow.workflow_id}
+                  workflow={workflow}
+                  dynamicPlan={dynamicPlan}
+                  onApprove={handleApprove}
+                  onReject={handleReject}
+                  onExecute={handleExecute}
+                  onSaveTemplate={handleSaveTemplate}
+                  onAuthorizeApprover={handleAuthorizeApprover}
+                  onOpenGovernance={() => setActiveView("governance")}
+                  busy={busy}
+                  executing={executing}
+                  execution={execution}
+                  liveExecution={liveExecution}
+                />
+              )}
+
+              <WorkflowHistory
+                workflows={workflows}
+                onSelect={handleHistorySelect}
+                loading={historyLoading}
+                selectedWorkflowId={workflow?.workflow_id}
+              />
+
+              <section className="overview-section">
+                <div className="section-heading">
+                  <div>
+                    <h3>Workspace snapshot</h3>
+                    <p>Measured from your persisted workflow records.</p>
+                  </div>
+                </div>
+
+                <div className="overview-grid">
+                  <div className="overview-card">
+                    <div className="overview-card-icon">
+                      <Workflow size={19} />
+                    </div>
+
+                    <span>Approved workflows</span>
+                    <strong>{approvedCount}</strong>
+                    <small>Eligible for execution</small>
+                  </div>
+
+                  <div className="overview-card">
+                    <div className="overview-card-icon">
+                      <Clock3 size={19} />
+                    </div>
+
+                    <span>Pending workflows</span>
+                    <strong>{pendingCount}</strong>
+                    <small>Awaiting user approval</small>
+                  </div>
+
+                  <div className="overview-card">
+                    <div className="overview-card-icon">
+                      <ShieldCheck size={19} />
+                    </div>
+
+                    <span>Security policy</span>
+                    <strong className="status-text">
+                      Zero-Trust Enforced
+                    </strong>
+
+                    <small>
+                      Registry allowlist · Origin locked · Atomic execution
+                    </small>
+                  </div>
+                </div>
+              </section>
+            </>
+          )}
+
+          {activeView === "integrations" && (
+            <IntegrationsView
+              merchants={merchants}
+              selectedMerchantId={selectedMerchantId}
+              onSelectMerchant={setSelectedMerchantId}
+              onMerchantsChanged={async (newMerchantId) => {
+                await refreshWorkspaceData();
+                if (newMerchantId) {
+                  setSelectedMerchantId(newMerchantId);
+                }
+              }}
             />
           )}
 
-          <WorkflowHistory
-            workflows={workflows}
-            onSelect={handleHistorySelect}
-            loading={historyLoading}
-            selectedWorkflowId={workflow?.workflow_id}
-          />
+          {activeView === "governance" && <GovernanceView />}
 
-          <section className="overview-section">
-            <div className="section-heading">
-              <div>
-                <h3>Workflow overview</h3>
-                <p>Your workspace at a glance.</p>
-              </div>
-            </div>
+          {activeView === "templates" && (
+            <TemplatesView
+              templates={templates}
+              loading={templatesLoading}
+              onInstantiate={handleInstantiateTemplate}
+              busy={busy}
+            />
+          )}
 
-            <div className="overview-grid">
-              <div className="overview-card">
-                <div className="overview-card-icon">
-                  <Workflow size={19} />
-                </div>
+          {activeView === "analytics" && (
+            <AnalyticsView
+              analytics={analytics}
+              loading={analyticsLoading}
+              onRefresh={refreshAnalyticsOnly}
+            />
+          )}
 
-                <span>Approved workflows</span>
-                <strong>{executedCount}</strong>
-                <small>Eligible for execution</small>
-              </div>
-
-              <div className="overview-card">
-                <div className="overview-card-icon">
-                  <Clock3 size={19} />
-                </div>
-
-                <span>Pending workflows</span>
-                <strong>{pendingCount}</strong>
-                <small>Awaiting user approval</small>
-              </div>
-
-              <div className="overview-card">
-                <div className="overview-card-icon">
-                  <ShieldCheck size={19} />
-                </div>
-
-                <span>Permission status</span>
-                <strong className="status-text">
-                  Protected
-                </strong>
-
-                <small>
-                  Registered actions and approval checks
-                </small>
-              </div>
-            </div>
-          </section>
+          {activeView === "history" && (
+            <WorkflowHistory
+              workflows={workflows}
+              onSelect={handleHistorySelect}
+              loading={historyLoading}
+              selectedWorkflowId={workflow?.workflow_id}
+            />
+          )}
 
           <footer className="dashboard-footer">
-            WebIntentOS · Intent to execution
+            WebIntentOS · Explainable, permission-aware operational automation
           </footer>
         </section>
       </main>

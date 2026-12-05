@@ -2,6 +2,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import jwt
 from argon2 import PasswordHasher
@@ -87,6 +88,7 @@ def create_access_token(user_id: str) -> tuple[str, int]:
 
     payload: dict[str, Any] = {
         "sub": user_id,
+        "jti": str(uuid4()),
         "iat": now,
         "exp": expires_at,
         "type": "access",
@@ -107,7 +109,7 @@ def decode_access_token(token: str) -> dict[str, Any]:
         get_secret_key(),
         algorithms=[JWT_ALGORITHM],
         options={
-            "require": ["sub", "exp", "iat"],
+            "require": ["sub", "exp", "iat", "jti"],
         },
     )
 

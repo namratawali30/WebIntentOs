@@ -1,13 +1,18 @@
 import logging
+import os
 import sqlite3
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.security import HTTPAuthorizationCredentials
 
-from app.core.auth_dependencies import user_store, get_current_user
+from app.core import auth_dependencies
+from app.core.auth_dependencies import bearer_scheme, get_current_user
+from app.core.rate_limiter import auth_rate_limiter
 from app.core.security import (
     create_access_token,
+    decode_access_token,
     hash_password,
     verify_password,
 )
@@ -28,17 +33,48 @@ router = APIRouter(
 )
 
 
+def _int_env(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        return default
+
+
+def _client_ip(request: Request) -> str:
+    if request.client and request.client.host:
+        return request.client.host
+    return "unknown"
+
+
+def _enforce_rate_limit(key: str, limit: int, window_seconds: int) -> None:
+    allowed, retry_after = auth_rate_limiter.allow(key, limit, window_seconds)
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many authentication attempts. Please try again later.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
+
 @router.post(
     "/register",
     response_model=UserPublic,
     status_code=status.HTTP_201_CREATED,
 )
 def register_user(
-    request: UserRegisterRequest,
+    payload: UserRegisterRequest,
+    request: Request,
 ) -> UserPublic:
-    email = str(request.email).strip().lower()
+    window = _int_env("AUTH_RATE_WINDOW_SECONDS", 60)
+    limit = _int_env("AUTH_REGISTER_RATE_LIMIT", 10)
+    _enforce_rate_limit(f"register:{_client_ip(request)}", limit, window)
 
-    existing_user = user_store.get_by_email(email)
+    email = str(payload.email).strip().lower()
+
+    existing_user = auth_dependencies.user_store.get_by_email(email)
 
     if existing_user is not None:
         raise HTTPException(
@@ -47,11 +83,11 @@ def register_user(
         )
 
     user_id = str(uuid4())
-    password_hash = hash_password(request.password)
+    password_hash = hash_password(payload.password)
     created_at = datetime.now(timezone.utc).isoformat()
 
     try:
-        user_store.create(
+        auth_dependencies.user_store.create(
             user_id=user_id,
             email=email,
             password_hash=password_hash,
@@ -80,12 +116,17 @@ def register_user(
     response_model=TokenResponse,
 )
 def login_user(
-    request: UserLoginRequest,
+    payload: UserLoginRequest,
+    request: Request,
 ) -> TokenResponse:
-    email = str(request.email).strip().lower()
+    email = str(payload.email).strip().lower()
+    window = _int_env("AUTH_RATE_WINDOW_SECONDS", 60)
+    limit = _int_env("AUTH_LOGIN_RATE_LIMIT", 10)
+    _enforce_rate_limit(f"login-ip:{_client_ip(request)}", limit, window)
+    _enforce_rate_limit(f"login-acct:{email}", limit, window)
 
     try:
-        user = user_store.get_by_email(email)
+        user = auth_dependencies.user_store.get_by_email(email)
     except sqlite3.Error:
         logger.exception("User login database failure.")
         raise HTTPException(
@@ -94,7 +135,7 @@ def login_user(
         ) from None
 
     if user is None or not verify_password(
-        request.password,
+        payload.password,
         user["password_hash"],
     ):
         raise HTTPException(
@@ -111,6 +152,21 @@ def login_user(
         access_token=token,
         expires_in=expires_in,
     )
+
+
+@router.post("/logout")
+def logout_user(
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+) -> dict[str, str]:
+    if credentials is not None:
+        payload = decode_access_token(credentials.credentials)
+        jti = payload.get("jti")
+        exp = payload.get("exp")
+        if isinstance(jti, str) and isinstance(exp, (int, float)):
+            auth_dependencies.user_store.revoke_token(jti, int(exp))
+
+    return {"message": "Logged out successfully."}
 
 
 @router.get(
